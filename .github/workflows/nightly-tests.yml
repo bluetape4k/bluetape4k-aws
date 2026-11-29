@@ -1,4 +1,5 @@
 name: Nightly
+run-name: Nightly / ${{ inputs.scope || (github.event.schedule == '23 19 * * 0' && 'full' || 'smoke') }}
 
 permissions:
   contents: read
@@ -515,11 +516,23 @@ jobs:
     steps:
       - name: Check all jobs
         env:
+          SCOPE: ${{ inputs.scope || (github.event.schedule == '23 19 * * 0' && 'full' || 'smoke') }}
           RESULTS: ${{ join(needs.*.result, ',') }}
         run: |
+          echo "Nightly scope: $SCOPE"
           echo "Nightly results: $RESULTS"
-          if echo "$RESULTS" | grep -qE "failure|cancelled"; then
-            echo "Nightly failed"
+          if [ "$SCOPE" != "full" ] && [ "$SCOPE" != "smoke" ]; then
+            echo "Unknown Nightly scope: $SCOPE"
             exit 1
+          elif [ "$SCOPE" = "full" ]; then
+            if echo "$RESULTS" | grep -qE "failure|cancelled|skipped"; then
+              echo "Full Nightly failed: every required job must succeed"
+              exit 1
+            fi
+          else
+            if echo "$RESULTS" | grep -qE "failure|cancelled"; then
+              echo "Smoke Nightly failed"
+              exit 1
+            fi
           fi
-          echo "Nightly passed"
+          echo "Nightly $SCOPE scope passed"

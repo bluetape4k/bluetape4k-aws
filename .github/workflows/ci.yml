@@ -146,6 +146,8 @@ jobs:
         run: python3 .github/scripts/code_quality_workflow_test.py
       - name: Test dependency catalog pin contract
         run: python3 .github/scripts/catalog_pin_contract_test.py
+      - name: Test Nightly publication workflow contract
+        run: python3 .github/scripts/nightly_publish_workflow_contract_test.py
       - name: Test aws-exposed README version contract
         run: python3 .github/scripts/aws_exposed_readme_version_contract_test.py
       - name: Test Kinesis DryRun workflow contract
