@@ -5,7 +5,6 @@ on:
     workflows: ["Nightly"]
     types: [completed]
     branches: [develop]
-  workflow_dispatch:
 
 concurrency:
   group: publish-snapshot
@@ -24,10 +23,11 @@ jobs:
     name: Publish SNAPSHOT to Maven Central
     runs-on: ubuntu-latest
     environment: maven-central-release
-    # workflow_run: Nightly 성공 시에만 실행. 수동 dispatch는 항상 실행.
+    # Nightly의 full 범위 성공 증거가 있을 때만 게시한다. 수동 실행은 Nightly에서 full을 dispatch한다.
     if: |
-      github.event_name == 'workflow_dispatch' ||
-      github.event.workflow_run.conclusion == 'success'
+      github.event_name == 'workflow_run' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.display_title == 'Nightly / full'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
