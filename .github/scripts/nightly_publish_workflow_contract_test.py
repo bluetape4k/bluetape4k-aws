@@ -11,6 +11,16 @@ ROOT = Path(__file__).resolve().parents[2]
 NIGHTLY = ROOT / ".github/workflows/nightly-tests.yml"
 PUBLISH = ROOT / ".github/workflows/publish-snapshot.yml"
 CI = ROOT / ".github/workflows/ci.yml"
+REQUIRED_NIGHTLY_JOBS = {
+    "build",
+    "test-aws",
+    "test-aws-kotlin",
+    "test-aws-exposed",
+    "test-aws-spring-boot",
+    "test-aws-ktor",
+    "test-examples",
+    "coverage-report",
+}
 
 
 def job_block(workflow: str, job_name: str) -> str:
@@ -45,7 +55,26 @@ def assert_nightly_scope(nightly: str) -> None:
         if marker not in expression:
             raise AssertionError(f"Nightly run-name scope expression is missing {marker}")
 
+    dispatch = re.search(
+        r"(?ms)^  workflow_dispatch:\n(?P<body>.*?)(?=^[a-zA-Z][^\n]*:\n|\Z)",
+        nightly,
+    )
+    if dispatch is None:
+        raise AssertionError("Nightly must expose an explicit manual scope")
+    dispatch_body = dispatch.group("body")
+    for marker in ("scope:", "required: true", "type: choice", "- smoke", "- full"):
+        if marker not in dispatch_body:
+            raise AssertionError(f"Nightly manual scope is missing {marker}")
+
     status = job_block(nightly, "nightly-status")
+    needs = re.search(r"(?ms)^    needs:\n(?P<body>(?:      - [^\n]+\n)+)", status)
+    if needs is None:
+        raise AssertionError("Nightly Status must declare its required jobs")
+    actual_jobs = set(re.findall(r"^      - ([a-zA-Z0-9_-]+)$", needs.group("body"), re.MULTILINE))
+    if actual_jobs != REQUIRED_NIGHTLY_JOBS:
+        raise AssertionError(
+            f"Nightly Status required jobs changed: expected {sorted(REQUIRED_NIGHTLY_JOBS)}, got {sorted(actual_jobs)}"
+        )
     scope = re.search(r"^          SCOPE: (?P<value>.+)$", status, re.MULTILINE)
     if scope is None:
         raise AssertionError("Nightly Status must expose the resolved scope")
@@ -61,33 +90,29 @@ def assert_nightly_scope(nightly: str) -> None:
         raise AssertionError("Nightly Status must have an explicit full-scope gate")
     if 'if [ "$SCOPE" != "full" ] && [ "$SCOPE" != "smoke" ]; then' not in status:
         raise AssertionError("Nightly Status must fail closed for an unknown scope")
-    if not re.search(r"grep -qE ['\"]failure\|cancelled\|skipped", full_gate.group("body")):
+    full_gate_body = "\n".join(
+        line for line in full_gate.group("body").splitlines() if not line.lstrip().startswith("#")
+    )
+    if not re.search(r"grep -qE ['\"]failure\|cancelled\|skipped", full_gate_body):
         raise AssertionError("full Nightly must reject failure, cancellation, and skipped jobs")
 
     smoke_gate = re.search(r"(?ms)^          else\n(?P<body>.*?)(?=^          fi\n)", status)
     if smoke_gate is None:
         raise AssertionError("Nightly Status must retain a smoke-scope gate")
-    if not re.search(r"grep -qE ['\"]failure\|cancelled", smoke_gate.group("body")):
+    smoke_gate_body = "\n".join(
+        line for line in smoke_gate.group("body").splitlines() if not line.lstrip().startswith("#")
+    )
+    if not re.search(r"grep -qE ['\"]failure\|cancelled", smoke_gate_body):
         raise AssertionError("smoke Nightly must reject failed or cancelled jobs")
 
 
 def assert_publish_scope(publish: str) -> None:
-    dispatch = re.search(
-        r"(?ms)^  workflow_dispatch:\n(?P<body>.*?)(?=^[a-zA-Z][^\n]*:\n|\Z)",
-        publish,
-    )
-    if dispatch is None:
-        raise AssertionError("Publish Snapshot must expose an explicit manual scope")
-    dispatch_body = dispatch.group("body")
-    for marker in ("scope:", "required: true", "type: choice", "- full"):
-        if marker not in dispatch_body:
-            raise AssertionError(f"Publish Snapshot manual scope is missing {marker}")
-    if "- smoke" in dispatch_body:
-        raise AssertionError("Publish Snapshot manual scope must not offer smoke")
+    if re.search(r"(?m)^  workflow_dispatch:", publish):
+        raise AssertionError("Publish Snapshot must not have a direct manual bypass")
 
     publish_job = job_block(publish, "publish")
-    if "github.event_name == 'workflow_dispatch' && inputs.scope == 'full'" not in publish_job:
-        raise AssertionError("manual SNAPSHOT publication must require scope=full")
+    if "github.event_name == 'workflow_dispatch'" in publish_job:
+        raise AssertionError("Publish Snapshot must not branch around the Nightly evidence gate")
     if "github.event.workflow_run.conclusion == 'success'" not in publish_job:
         raise AssertionError("workflow_run publication must require a successful Nightly")
     if "github.event.workflow_run.display_title == 'Nightly / full'" not in publish_job:

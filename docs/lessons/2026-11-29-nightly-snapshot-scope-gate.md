@@ -13,12 +13,13 @@ Nightly는 `run-name`에 `smoke` 또는 `full` 범위를 표시하고 동일한 
 상태 job에 전달한다. `full` 상태에서는 필수 job의 `failure`, `cancelled`,
 `skipped`를 모두 실패로 처리한다. SNAPSHOT의 `workflow_run` 경로는
 `conclusion == success`와 `display_title == 'Nightly / full'`을 함께 요구하며,
-수동 게시도 `scope=full`을 명시해야 한다.
+수동 게시 경로를 제공하지 않는다. 수동 검증이 필요하면 Nightly에서
+`scope=full`을 dispatch하고, 성공한 동일 run이 게시를 이어간다.
 
 ## 검증
 
 - `.github/scripts/nightly_publish_workflow_contract_test.py`가 범위 표기,
-  full/skipped 실패, 수동 범위, publish 조건을 고정한다.
+  필수 `needs`, full/skipped 실패, 수동 범위, publish 조건을 고정한다.
 - `actionlint`가 `nightly-tests.yml`, `publish-snapshot.yml`, `ci.yml`을
   통과한다.
 - smoke의 skipped 조합은 통과하고 full의 동일 조합은 실패하며, full의
