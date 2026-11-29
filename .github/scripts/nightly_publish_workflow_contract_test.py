@@ -75,6 +75,8 @@ def assert_nightly_scope(nightly: str) -> None:
         raise AssertionError(
             f"Nightly Status required jobs changed: expected {sorted(REQUIRED_NIGHTLY_JOBS)}, got {sorted(actual_jobs)}"
         )
+    if re.search(r"^    if: always\(\)$", status, re.MULTILINE) is None:
+        raise AssertionError("Nightly Status must inspect every required job result")
     scope = re.search(r"^          SCOPE: (?P<value>.+)$", status, re.MULTILINE)
     if scope is None:
         raise AssertionError("Nightly Status must expose the resolved scope")
@@ -91,19 +93,56 @@ def assert_nightly_scope(nightly: str) -> None:
     if 'if [ "$SCOPE" != "full" ] && [ "$SCOPE" != "smoke" ]; then' not in status:
         raise AssertionError("Nightly Status must fail closed for an unknown scope")
     full_gate_body = "\n".join(
-        line for line in full_gate.group("body").splitlines() if not line.lstrip().startswith("#")
+        line.split("#", 1)[0]
+        for line in full_gate.group("body").splitlines()
+        if not line.lstrip().startswith("#")
     )
-    if not re.search(r"grep -qE ['\"]failure\|cancelled\|skipped", full_gate_body):
+    if 'if echo "$RESULTS" | grep -qE "failure|cancelled|skipped"; then' not in full_gate_body:
         raise AssertionError("full Nightly must reject failure, cancellation, and skipped jobs")
+    if "exit 1" not in full_gate_body:
+        raise AssertionError("full Nightly must fail the status job on invalid results")
 
     smoke_gate = re.search(r"(?ms)^          else\n(?P<body>.*?)(?=^          fi\n)", status)
     if smoke_gate is None:
         raise AssertionError("Nightly Status must retain a smoke-scope gate")
     smoke_gate_body = "\n".join(
-        line for line in smoke_gate.group("body").splitlines() if not line.lstrip().startswith("#")
+        line.split("#", 1)[0]
+        for line in smoke_gate.group("body").splitlines()
+        if not line.lstrip().startswith("#")
     )
-    if not re.search(r"grep -qE ['\"]failure\|cancelled", smoke_gate_body):
+    if 'if echo "$RESULTS" | grep -qE "failure|cancelled"; then' not in smoke_gate_body:
         raise AssertionError("smoke Nightly must reject failed or cancelled jobs")
+    if "exit 1" not in smoke_gate_body:
+        raise AssertionError("smoke Nightly must fail the status job on invalid results")
+
+
+def assert_nightly_negative_guards(nightly: str) -> None:
+    status_marker = "  nightly-status:\n"
+    if status_marker not in nightly:
+        raise AssertionError("Nightly Status marker is missing")
+    prefix, status = nightly.split(status_marker, 1)
+
+    mutations = {
+        "status can be skipped": prefix + status_marker + status.replace("    if: always()", "    if: false()", 1),
+        "full result check is inverted": prefix + status_marker + status.replace(
+            'if echo "$RESULTS" | grep -qE "failure|cancelled|skipped"; then',
+            'if ! echo "$RESULTS" | grep -qE "failure|cancelled|skipped"; then',
+            1,
+        ),
+        "skipped marker is only a comment": prefix + status_marker + status.replace(
+            'if echo "$RESULTS" | grep -qE "failure|cancelled|skipped"; then',
+            'if echo "$RESULTS" | grep -qE "failure|cancelled" # skipped; then',
+            1,
+        ),
+    }
+    for description, mutation in mutations.items():
+        if mutation == nightly:
+            raise AssertionError(f"negative guard mutation did not apply: {description}")
+        try:
+            assert_nightly_scope(mutation)
+        except AssertionError:
+            continue
+        raise AssertionError(f"contract test failed to reject mutation: {description}")
 
 
 def assert_publish_scope(publish: str) -> None:
@@ -127,6 +166,7 @@ def main() -> None:
     ci = CI.read_text(encoding="utf-8")
     assert_ci_runs_contract(str(Path(__file__)), ci)
     assert_nightly_scope(nightly)
+    assert_nightly_negative_guards(nightly)
     assert_publish_scope(publish)
     print("Nightly and SNAPSHOT publication workflow contract passed")
 

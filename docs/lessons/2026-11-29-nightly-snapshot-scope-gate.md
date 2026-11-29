@@ -19,7 +19,8 @@ Nightly는 `run-name`에 `smoke` 또는 `full` 범위를 표시하고 동일한 
 ## 검증
 
 - `.github/scripts/nightly_publish_workflow_contract_test.py`가 범위 표기,
-  필수 `needs`, full/skipped 실패, 수동 범위, publish 조건을 고정한다.
+  필수 `needs`, `if: always()`, full/skipped 실패, 수동 범위, publish 조건과
+  반전·주석 우회 negative guard를 고정한다.
 - `actionlint`가 `nightly-tests.yml`, `publish-snapshot.yml`, `ci.yml`을
   통과한다.
 - smoke의 skipped 조합은 통과하고 full의 동일 조합은 실패하며, full의
