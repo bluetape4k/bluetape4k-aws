@@ -155,6 +155,25 @@ class DynamoDbModelSupportTest {
     }
 
     @Test
+    fun `putRequestOf any-map은 item을 attribute value로 변환한다`() {
+        val request = putRequestOf(mapOf("id" to "source"))
+
+        request.item["id"] shouldBeEqualTo AttributeValue.S("source")
+    }
+
+    @Test
+    fun `putRequestOf any-map은 builder callback으로 item을 override한다`() {
+        var callbackCount = 0
+        val request = putRequestOf(mapOf("id" to "source")) {
+            callbackCount++
+            item = mapOf("id" to AttributeValue.S("override"))
+        }
+
+        callbackCount shouldBeEqualTo 1
+        request.item["id"] shouldBeEqualTo AttributeValue.S("override")
+    }
+
+    @Test
     fun `putItemRequestOf는 빈 item을 허용하지 않는다`() {
         assertFailsWith<IllegalArgumentException> {
             putItemRequestOf(tableName = "test-table", item = emptyMap<String, Any?>())

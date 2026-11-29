@@ -91,6 +91,7 @@ inline fun putRequestOf(
  *
  * ## 동작/계약
  * - [item]의 각 값은 [toAttributeValueMap]을 통해 [AttributeValue]로 자동 변환된다.
+ * - [builder] 블록은 변환된 항목을 설정한 뒤 정확히 한 번 실행되며, 최종 필드를 덮어쓸 수 있다.
  *
  * ```kotlin
  * val req = putRequestOf(mapOf("id" to "u1"))
@@ -103,5 +104,7 @@ inline fun putRequestOf(
 inline fun putRequestOf(
     item: Map<String, Any?>,
     crossinline builder: PutRequest.Builder.() -> Unit = {},
-): PutRequest =
-    putRequestOf(item.toAttributeValueMap())
+): PutRequest = PutRequest {
+    this.item = item.toAttributeValueMap()
+    builder()
+}
