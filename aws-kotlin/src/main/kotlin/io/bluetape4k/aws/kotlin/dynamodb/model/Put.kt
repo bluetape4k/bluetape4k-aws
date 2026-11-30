@@ -71,6 +71,7 @@ inline fun putOf(
  *
  * ## 동작/계약
  * - [item]은 저장할 항목의 속성 맵으로, 변환 없이 직접 설정된다.
+ * - [builder] 블록은 [item]을 설정한 뒤 정확히 한 번 실행되며, 최종 필드를 덮어쓸 수 있다.
  *
  * ```kotlin
  * val req = putRequestOf(mapOf("id" to AttributeValue.S("u1")))
@@ -78,12 +79,16 @@ inline fun putOf(
  * ```
  *
  * @param item 저장할 항목의 [AttributeValue] 속성 맵
+ * @param builder 추가 필드를 설정하거나 [item]을 덮어쓰는 DSL 블록
  */
 @JvmName("putRequestOfAttributeValue")
+@JvmOverloads
 inline fun putRequestOf(
     item: Map<String, AttributeValue>,
+    crossinline builder: PutRequest.Builder.() -> Unit = {},
 ): PutRequest = PutRequest {
     this.item = item
+    builder()
 }
 
 /**

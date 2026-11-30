@@ -152,6 +152,8 @@ jobs:
         run: python3 .github/scripts/aws_exposed_readme_version_contract_test.py
       - name: Test Kinesis DryRun workflow contract
         run: python3 .github/scripts/kinesis_dry_run_workflow_contract_test.py
+      - name: Test aws-kotlin Request builder contract
+        run: python3 .github/scripts/aws_kotlin_request_builder_contract_test.py
       - name: Test Kinesis DryRun capability validator
         run: python3 .github/scripts/validate_kinesis_dry_run_capability_test.py
       - name: Test Kinesis DryRun JUnit sanitizer
