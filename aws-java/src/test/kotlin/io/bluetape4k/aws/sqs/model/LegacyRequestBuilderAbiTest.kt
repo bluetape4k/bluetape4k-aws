@@ -85,6 +85,14 @@ class LegacyRequestBuilderAbiTest {
             Collection::class,
             String::class,
         )
+        assertMethod(
+            className = "io.bluetape4k.aws.s3.model.DeleteObjectRequestKt",
+            methodName = "deleteObjectsRequestOf",
+            String::class,
+            Collection::class,
+            String::class,
+            Function1::class,
+        )
     }
 
     @Test
@@ -119,6 +127,12 @@ class LegacyRequestBuilderAbiTest {
             "requester",
         )
         identifierRequest.requestPayerAsString() shouldBeEqualTo "requester"
+
+        val defaultIdentifierRequest = io.bluetape4k.aws.s3.model.deleteObjectsRequestOf(
+            "bucket",
+            listOf(objectIdentifier("b")),
+        )
+        defaultIdentifierRequest.requestPayerAsString() shouldBeEqualTo null
     }
 
     private fun assertMethod(
