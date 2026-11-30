@@ -1,6 +1,8 @@
 package io.bluetape4k.aws.s3
 
 import io.bluetape4k.aws.s3.model.MoveObjectResult
+import io.bluetape4k.aws.s3.model.copyObjectRequest
+import io.bluetape4k.aws.s3.model.copyObjectRequestOf
 import io.bluetape4k.aws.s3.model.getObjectRequest
 import io.bluetape4k.aws.s3.model.putObjectRequest
 import io.bluetape4k.aws.s3.model.toAsyncRequestBody
@@ -358,29 +360,24 @@ fun S3AsyncClient.moveObjectAsync(
     destBucketName.requireNotBlank("destBucketName")
     destKey.requireNotBlank("destKey")
 
-    return copyObject { builder ->
-        builder
-            .sourceBucket(srcBucketName)
-            .sourceKey(srcKey)
-            .destinationBucket(destBucketName)
-            .destinationKey(destKey)
-    }.thenCompose { copyResponse ->
-        if (copyResponse.copyObjectResult().eTag()?.isNotEmpty() == true) {
-            deleteObject { builder ->
-                builder.bucket(srcBucketName).key(srcKey)
-            }.handle { deleteResponse, error ->
-                error?.let {
-                    ObjectS3AsyncClientLogger.log.warn(it) {
-                        "Failed to delete source object after copy. " +
-                                "Source: $srcBucketName/$srcKey, Dest: $destBucketName/$destKey"
+    return copyObject(copyObjectRequestOf(srcBucketName, srcKey, destBucketName, destKey))
+        .thenCompose { copyResponse ->
+            if (copyResponse.copyObjectResult().eTag()?.isNotEmpty() == true) {
+                deleteObject { builder ->
+                    builder.bucket(srcBucketName).key(srcKey)
+                }.handle { deleteResponse, error ->
+                    error?.let {
+                        ObjectS3AsyncClientLogger.log.warn(it) {
+                            "Failed to delete source object after copy. " +
+                                    "Source: $srcBucketName/$srcKey, Dest: $destBucketName/$destKey"
+                        }
                     }
+                    MoveObjectResult(copyResponse.copyObjectResult(), deleteResponse)
                 }
-                MoveObjectResult(copyResponse.copyObjectResult(), deleteResponse)
+            } else {
+                completableFutureOf(MoveObjectResult(copyResponse.copyObjectResult()))
             }
-        } else {
-            completableFutureOf(MoveObjectResult(copyResponse.copyObjectResult()))
         }
-    }
 }
 
 /**
@@ -413,8 +410,7 @@ inline fun S3AsyncClient.moveObjectAsync(
     copyRequestBuilder: CopyObjectRequest.Builder.() -> Unit,
     crossinline deleteRequestBuilder: DeleteObjectRequest.Builder.() -> Unit,
 ): CompletableFuture<MoveObjectResult> {
-    val copyRequest = CopyObjectRequest.builder().apply(copyRequestBuilder).build()
-    return copyObject(copyRequest)
+    return copyObject(copyObjectRequest(copyRequestBuilder))
         .thenCompose { copyResponse ->
             if (copyResponse.copyObjectResult().eTag()?.isNotBlank() == true) {
                 val deleteRequest = DeleteObjectRequest.builder().apply(deleteRequestBuilder).build()
