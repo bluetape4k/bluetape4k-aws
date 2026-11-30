@@ -61,6 +61,15 @@ class DynamoDbClientExtensionsMockTest {
     }
 
     @Test
+    fun `getTableStatus rejects a blank table name before calling DynamoDB`() = runSuspendIO {
+        assertFailsWith<IllegalArgumentException> {
+            client.getTableStatus(" ")
+        }
+
+        coVerify(exactly = 0) { client.describeTable(any<DescribeTableRequest>()) }
+    }
+
+    @Test
     fun `waitForTableReady propagates retryable describe failures`() = runSuspendIO {
         coEvery {
             client.describeTable(any<DescribeTableRequest>())
