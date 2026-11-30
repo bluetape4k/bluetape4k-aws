@@ -174,6 +174,87 @@ class DynamoDbModelSupportTest {
     }
 
     @Test
+    fun `putRequestOf attribute-value map은 기본 item과 builder override를 지원한다`() {
+        val source = mapOf("id" to AttributeValue.S("source"))
+        val defaultRequest = putRequestOf(source)
+
+        defaultRequest.item["id"] shouldBeEqualTo AttributeValue.S("source")
+
+        var callbackCount = 0
+        val overriddenRequest = putRequestOf(source) {
+            callbackCount++
+            item = mapOf("id" to AttributeValue.S("override"))
+        }
+
+        callbackCount shouldBeEqualTo 1
+        overriddenRequest.item["id"] shouldBeEqualTo AttributeValue.S("override")
+    }
+
+    @Test
+    fun `writePutRequestOf any-map은 nested request를 먼저 설정하고 builder를 한 번 실행한다`() {
+        val defaultRequest = writePutRequestOf(mapOf("id" to "source"))
+        defaultRequest.putRequest.shouldNotBeNull().item["id"] shouldBeEqualTo AttributeValue.S("source")
+
+        var callbackCount = 0
+        val overriddenRequest = writePutRequestOf(mapOf("id" to "source")) {
+            callbackCount++
+            putRequest = putRequestOf(mapOf("id" to AttributeValue.S("override")))
+        }
+
+        callbackCount shouldBeEqualTo 1
+        overriddenRequest.putRequest.shouldNotBeNull().item["id"] shouldBeEqualTo AttributeValue.S("override")
+    }
+
+    @Test
+    fun `writePutRequestOf attribute-value map은 nested builder override를 지원한다`() {
+        val source = mapOf("id" to AttributeValue.S("source"))
+        val defaultRequest = writePutRequestOf(source)
+
+        defaultRequest.putRequest.shouldNotBeNull().item["id"] shouldBeEqualTo AttributeValue.S("source")
+
+        var callbackCount = 0
+        val overriddenRequest = writePutRequestOf(source) {
+            callbackCount++
+            putRequest = putRequestOf(mapOf("id" to AttributeValue.S("override")))
+        }
+
+        callbackCount shouldBeEqualTo 1
+        overriddenRequest.putRequest.shouldNotBeNull().item["id"] shouldBeEqualTo AttributeValue.S("override")
+    }
+
+    @Test
+    fun `writeDeleteRequestOf any-map은 nested request를 먼저 설정하고 builder를 한 번 실행한다`() {
+        val defaultRequest = writeDeleteRequestOf(mapOf("id" to "source"))
+        defaultRequest.deleteRequest.shouldNotBeNull().key["id"] shouldBeEqualTo AttributeValue.S("source")
+
+        var callbackCount = 0
+        val overriddenRequest = writeDeleteRequestOf(mapOf("id" to "source")) {
+            callbackCount++
+            deleteRequest = deleteRequestOf(mapOf("id" to AttributeValue.S("override")))
+        }
+
+        callbackCount shouldBeEqualTo 1
+        overriddenRequest.deleteRequest.shouldNotBeNull().key["id"] shouldBeEqualTo AttributeValue.S("override")
+    }
+
+    @Test
+    fun `writeDeleteRequestOf attribute-value map은 nested builder override를 지원한다`() {
+        val source = mapOf("id" to AttributeValue.S("source"))
+        val defaultRequest = writeDeleteRequestOf(source)
+
+        defaultRequest.deleteRequest.shouldNotBeNull().key["id"] shouldBeEqualTo AttributeValue.S("source")
+
+        var callbackCount = 0
+        val overriddenRequest = writeDeleteRequestOf(source) {
+            callbackCount++
+            deleteRequest = deleteRequestOf(mapOf("id" to AttributeValue.S("override")))
+        }
+
+        callbackCount shouldBeEqualTo 1
+        overriddenRequest.deleteRequest.shouldNotBeNull().key["id"] shouldBeEqualTo AttributeValue.S("override")
+    }
+
+    @Test
     fun `putItemRequestOf는 빈 item을 허용하지 않는다`() {
         assertFailsWith<IllegalArgumentException> {
             putItemRequestOf(tableName = "test-table", item = emptyMap<String, Any?>())
