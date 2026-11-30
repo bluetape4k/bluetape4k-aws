@@ -2,7 +2,10 @@ package io.bluetape4k.aws.kotlin.dynamodb.model
 
 import aws.sdk.kotlin.services.dynamodb.model.AttributeValue
 import aws.sdk.kotlin.services.dynamodb.model.KeyType
+import aws.sdk.kotlin.services.dynamodb.model.ReturnConsumedCapacity
+import aws.sdk.kotlin.services.dynamodb.model.ReturnItemCollectionMetrics
 import aws.sdk.kotlin.services.dynamodb.model.ReturnValue
+import aws.sdk.kotlin.services.dynamodb.model.ReturnValuesOnConditionCheckFailure
 import aws.sdk.kotlin.services.dynamodb.model.ScalarAttributeType
 import aws.sdk.kotlin.services.dynamodb.model.WriteRequest
 import io.bluetape4k.assertions.assertFailsWith
@@ -123,6 +126,137 @@ class DynamoDbModelSupportTest {
         request.attributesToGet shouldBeEqualTo listOf("id")
         request.consistentRead.shouldNotBeNull().shouldBeTrue()
         request.key?.get("id") shouldBeEqualTo AttributeValue.S("a-1")
+    }
+
+    @Test
+    fun `deleteItemRequestOf는 필수 필드와 선택 scalar를 설정하고 builder override를 지원한다`() {
+        var callbackCount = 0
+        val request = deleteItemRequestOf(
+            tableName = "test-table",
+            key = mapOf("id" to AttributeValue.S("source")),
+            returnValues = ReturnValue.AllOld,
+            returnConsumedCapacity = ReturnConsumedCapacity.Total,
+            returnItemCollectionMetrics = ReturnItemCollectionMetrics.Size,
+            returnValuesOnConditionCheckFailure = ReturnValuesOnConditionCheckFailure.AllOld,
+        ) {
+            callbackCount++
+            conditionExpression = "attribute_exists(#id)"
+            key = mapOf("id" to AttributeValue.S("override"))
+        }
+
+        callbackCount shouldBeEqualTo 1
+        request.tableName shouldBeEqualTo "test-table"
+        request.key?.get("id") shouldBeEqualTo AttributeValue.S("override")
+        request.returnValues shouldBeEqualTo ReturnValue.AllOld
+        request.returnConsumedCapacity shouldBeEqualTo ReturnConsumedCapacity.Total
+        request.returnItemCollectionMetrics shouldBeEqualTo ReturnItemCollectionMetrics.Size
+        request.returnValuesOnConditionCheckFailure shouldBeEqualTo ReturnValuesOnConditionCheckFailure.AllOld
+        request.conditionExpression shouldBeEqualTo "attribute_exists(#id)"
+    }
+
+    @Test
+    fun `deleteItemRequestOf Any 키는 AttributeValue로 변환한다`() {
+        val request = deleteItemRequestOf(
+            tableName = "test-table",
+            key = mapOf("id" to "source", "version" to 2),
+        )
+
+        request.key?.get("id") shouldBeEqualTo AttributeValue.S("source")
+        request.key?.get("version") shouldBeEqualTo AttributeValue.N("2")
+    }
+
+    @Test
+    fun `deleteItemRequestOf는 blank tableName과 빈 key를 거부한다`() {
+        assertFailsWith<IllegalArgumentException> {
+            deleteItemRequestOf(" ", mapOf("id" to AttributeValue.S("u1")))
+        }
+        assertFailsWith<IllegalArgumentException> {
+            deleteItemRequestOf("test-table", emptyMap<String, AttributeValue>())
+        }
+    }
+
+    @Test
+    fun `updateItemRequestOf는 필수 표현식과 선택 필드를 설정하고 builder override를 지원한다`() {
+        var callbackCount = 0
+        val request = updateItemRequestOf(
+            tableName = "test-table",
+            key = mapOf("id" to AttributeValue.S("source")),
+            updateExpression = "SET #name = :name",
+            expressionAttributeValues = mapOf(":name" to AttributeValue.S("Alice")),
+            expressionAttributeNames = mapOf("#name" to "name"),
+            conditionExpression = "attribute_exists(#id)",
+            returnValues = ReturnValue.AllNew,
+            returnConsumedCapacity = ReturnConsumedCapacity.Total,
+            returnItemCollectionMetrics = ReturnItemCollectionMetrics.Size,
+            returnValuesOnConditionCheckFailure = ReturnValuesOnConditionCheckFailure.AllOld,
+        ) {
+            callbackCount++
+            key = mapOf("id" to AttributeValue.S("override"))
+            conditionExpression = "attribute_exists(#override)"
+        }
+
+        callbackCount shouldBeEqualTo 1
+        request.tableName shouldBeEqualTo "test-table"
+        request.key.shouldNotBeNull()["id"] shouldBeEqualTo AttributeValue.S("override")
+        request.updateExpression shouldBeEqualTo "SET #name = :name"
+        request.expressionAttributeValues?.get(":name") shouldBeEqualTo AttributeValue.S("Alice")
+        request.expressionAttributeNames?.get("#name") shouldBeEqualTo "name"
+        request.conditionExpression shouldBeEqualTo "attribute_exists(#override)"
+        request.returnValues shouldBeEqualTo ReturnValue.AllNew
+        request.returnConsumedCapacity shouldBeEqualTo ReturnConsumedCapacity.Total
+        request.returnItemCollectionMetrics shouldBeEqualTo ReturnItemCollectionMetrics.Size
+        request.returnValuesOnConditionCheckFailure shouldBeEqualTo ReturnValuesOnConditionCheckFailure.AllOld
+    }
+
+    @Test
+    fun `updateItemRequestOf Any 키는 AttributeValue로 변환한다`() {
+        val request = updateItemRequestOf(
+            tableName = "test-table",
+            key = mapOf("id" to "source"),
+            updateExpression = "SET #name = :name",
+            expressionAttributeValues = mapOf(":name" to AttributeValue.S("Alice")),
+            expressionAttributeNames = mapOf("#name" to "name"),
+        )
+
+        request.key.shouldNotBeNull()["id"] shouldBeEqualTo AttributeValue.S("source")
+    }
+
+    @Test
+    fun `updateItemRequestOf는 blank tableName과 key와 updateExpression을 거부한다`() {
+        val values = mapOf(":name" to AttributeValue.S("Alice"))
+        assertFailsWith<IllegalArgumentException> {
+            updateItemRequestOf(" ", mapOf("id" to AttributeValue.S("u1")), "SET #name = :name", values)
+        }
+        assertFailsWith<IllegalArgumentException> {
+            updateItemRequestOf("test-table", emptyMap(), "SET #name = :name", values)
+        }
+        assertFailsWith<IllegalArgumentException> {
+            updateItemRequestOf("test-table", mapOf("id" to AttributeValue.S("u1")), " ", values)
+        }
+        assertFailsWith<IllegalArgumentException> {
+            updateItemRequestOf(
+                "test-table",
+                mapOf("id" to AttributeValue.S("u1")),
+                "SET #name = :name",
+                emptyMap(),
+            )
+        }
+    }
+
+    @Test
+    fun `describeTableRequestOf는 tableName과 builder override를 지원한다`() {
+        var callbackCount = 0
+        val request = describeTableRequestOf("source-table") {
+            callbackCount++
+            tableName = "override-table"
+        }
+
+        callbackCount shouldBeEqualTo 1
+        request.tableName shouldBeEqualTo "override-table"
+
+        assertFailsWith<IllegalArgumentException> {
+            describeTableRequestOf(" ")
+        }
     }
 
     @Test

@@ -7,7 +7,6 @@ import aws.sdk.kotlin.services.dynamodb.model.AttributeDefinition
 import aws.sdk.kotlin.services.dynamodb.model.CreateTableRequest
 import aws.sdk.kotlin.services.dynamodb.model.CreateTableResponse
 import aws.sdk.kotlin.services.dynamodb.model.DeleteTableResponse
-import aws.sdk.kotlin.services.dynamodb.model.DescribeTableRequest
 import aws.sdk.kotlin.services.dynamodb.model.KeySchemaElement
 import aws.sdk.kotlin.services.dynamodb.model.PutItemRequest
 import aws.sdk.kotlin.services.dynamodb.model.PutItemResponse
@@ -21,6 +20,7 @@ import aws.sdk.kotlin.services.dynamodb.paginators.tableNames
 import aws.sdk.kotlin.services.dynamodb.putItem
 import io.bluetape4k.aws.kotlin.dynamodb.model.toAttributeValue
 import io.bluetape4k.aws.kotlin.dynamodb.model.toAttributeValueMap
+import io.bluetape4k.aws.kotlin.dynamodb.model.describeTableRequestOf
 import io.bluetape4k.logging.KLogging
 import io.bluetape4k.logging.debug
 import io.bluetape4k.support.requireNotBlank
@@ -127,6 +127,7 @@ suspend fun DynamoDbClient.deleteTableIfExists(name: String): DeleteTableRespons
  * ## 동작/계약
  * - `DescribeTable`을 호출하고 [TableStatus]를 반환합니다.
  * - 테이블 누락 응답은 `null`을 반환합니다.
+ * - [name]이 blank이면 AWS 호출 전에 `IllegalArgumentException`을 던집니다.
  * - 재시도 가능한 서비스 실패와 운영상 실패는 그대로 전파합니다.
  *
  * ```kotlin
@@ -136,7 +137,7 @@ suspend fun DynamoDbClient.deleteTableIfExists(name: String): DeleteTableRespons
  */
 suspend fun DynamoDbClient.getTableStatus(name: String): TableStatus? =
     try {
-        val req = DescribeTableRequest { tableName = name }
+        val req = describeTableRequestOf(name)
         describeTable(req).table?.tableStatus
     } catch (_: ResourceNotFoundException) {
         null
