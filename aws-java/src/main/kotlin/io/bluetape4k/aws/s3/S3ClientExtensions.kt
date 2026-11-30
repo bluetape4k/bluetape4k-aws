@@ -1,6 +1,8 @@
 package io.bluetape4k.aws.s3
 
 import io.bluetape4k.aws.s3.model.MoveObjectResult
+import io.bluetape4k.aws.s3.model.copyObjectRequest
+import io.bluetape4k.aws.s3.model.copyObjectRequestOf
 import io.bluetape4k.aws.s3.model.getObjectRequest
 import io.bluetape4k.aws.s3.model.headObjectRequestOf
 import io.bluetape4k.aws.s3.model.putObjectRequest
@@ -422,14 +424,9 @@ fun S3Client.moveObject(
     destBucketName.requireNotBlank("destBucketName")
     destKey.requireNotBlank("destKey")
 
-    val copyResponse =
-        copyObject { builder ->
-            builder
-                .sourceBucket(srcBucketName)
-                .sourceKey(srcKey)
-                .destinationBucket(destBucketName)
-                .destinationKey(destKey)
-        }
+    val copyResponse = copyObject(
+        copyObjectRequestOf(srcBucketName, srcKey, destBucketName, destKey)
+    )
 
     val deleteResponse =
         if (copyResponse.copyObjectResult().eTag()?.isNotBlank() == true) {
@@ -477,7 +474,7 @@ inline fun S3Client.moveObject(
     crossinline copyRequest: CopyObjectRequest.Builder.() -> Unit,
     crossinline deleteRequest: DeleteObjectRequest.Builder.() -> Unit,
 ): MoveObjectResult {
-    val copyResponse = copyObject { copyRequest(it) }
+    val copyResponse = copyObject(copyObjectRequest(copyRequest))
 
     val deleteResponse =
         if (copyResponse.copyObjectResult().eTag()?.isNotBlank() == true) {
