@@ -31,6 +31,7 @@ import org.gradle.api.tasks.TaskAction
 import org.gradle.api.tasks.JavaExec
 import org.gradle.api.tasks.compile.JavaCompile
 import org.gradle.api.publish.maven.tasks.GenerateMavenPom
+import org.gradle.jvm.tasks.Jar
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import org.jetbrains.kotlin.gradle.dsl.KotlinVersion
 import org.jetbrains.kotlin.gradle.tasks.KotlinJvmCompile
@@ -517,6 +518,179 @@ abstract class WriteCompatibilityReportTask : DefaultTask() {
     }
 }
 
+abstract class VerifyIssue707AccessGrantsPreChangeJarsTask : DefaultTask() {
+    @get:InputDirectory
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val jarDirectory: DirectoryProperty
+
+    private fun singleJar(prefix: String): File {
+        val jars = jarDirectory.get().asFile.listFiles { file ->
+            file.isFile && file.extension == "jar" && file.name.startsWith(prefix) &&
+                !file.name.endsWith("-sources.jar") && !file.name.endsWith("-javadoc.jar")
+        }?.toList().orEmpty()
+        require(jars.size == 1) {
+            "Expected exactly one pre-change JAR with prefix $prefix in ${jarDirectory.get().asFile.path}, found ${jars.map(File::getName)}"
+        }
+        return jars.single()
+    }
+
+    private fun publicSignature(jar: File, className: String): String {
+        val process = ProcessBuilder("javap", "-classpath", jar.absolutePath, "-public", className)
+            .redirectErrorStream(true)
+            .start()
+        val output = process.inputStream.bufferedReader().use { it.readText() }
+        require(process.waitFor() == 0) { "javap failed for $className: $output" }
+        return output
+    }
+
+    @TaskAction
+    fun verify() {
+        val managementMethods = listOf(
+            "createAccessGrant",
+            "getAccessGrant",
+            "deleteAccessGrant",
+            "createAccessGrantsInstance",
+            "getAccessGrantsInstance",
+            "deleteAccessGrantsInstance",
+            "createAccessGrantsLocation",
+            "getAccessGrantsLocation",
+            "updateAccessGrantsLocation",
+            "deleteAccessGrantsLocation",
+        )
+        val springSignature = publicSignature(
+            singleJar("bluetape4k-aws-spring-boot-"),
+            "io.bluetape4k.aws.spring.s3.accessgrants.S3AccessGrantsOperations",
+        )
+        val ktorSignature = publicSignature(
+            singleJar("bluetape4k-aws-ktor-"),
+            "io.bluetape4k.aws.ktor.s3.accessgrants.S3AccessGrantsKtorOperations",
+        )
+        managementMethods.forEach { method ->
+            require(" $method(" !in springSignature) {
+                "Develop baseline Spring Access Grants interface unexpectedly contains $method"
+            }
+            require(" $method(" !in ktorSignature) {
+                "Develop baseline Ktor Access Grants interface unexpectedly contains $method"
+            }
+        }
+        listOf(
+            "getDataAccess",
+            "listCallerAccessGrants",
+            "listAccessGrants",
+            "listAccessGrantsInstances",
+            "listAccessGrantsLocations",
+        ).forEach { method ->
+            require(" $method(" in springSignature) { "Develop baseline Spring interface is missing $method" }
+            require(" $method(" in ktorSignature) { "Develop baseline Ktor interface is missing $method" }
+        }
+    }
+}
+
+abstract class VerifyIssue707AccessGrantsLegacyBytecodeTask : DefaultTask() {
+    @get:InputDirectory
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val springClasses: DirectoryProperty
+
+    @get:InputDirectory
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val ktorClasses: DirectoryProperty
+
+    @get:InputDirectory
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val springProductionJars: DirectoryProperty
+
+    @get:InputDirectory
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val ktorProductionJars: DirectoryProperty
+
+    @get:Classpath
+    abstract val springDependencies: ConfigurableFileCollection
+
+    @get:Classpath
+    abstract val ktorDependencies: ConfigurableFileCollection
+
+    private val managementMethods = listOf(
+        "createAccessGrant",
+        "getAccessGrant",
+        "deleteAccessGrant",
+        "createAccessGrantsInstance",
+        "getAccessGrantsInstance",
+        "deleteAccessGrantsInstance",
+        "createAccessGrantsLocation",
+        "getAccessGrantsLocation",
+        "updateAccessGrantsLocation",
+        "deleteAccessGrantsLocation",
+    )
+
+    private fun productionJar(directory: File, prefix: String): File {
+        val jars = directory.listFiles { file ->
+            file.isFile && file.extension == "jar" && file.name.startsWith(prefix) &&
+                !file.name.endsWith("-sources.jar") && !file.name.endsWith("-javadoc.jar")
+        }?.toList().orEmpty()
+        require(jars.size == 1) {
+            "Expected exactly one production JAR with prefix $prefix in ${directory.path}, found ${jars.map(File::getName)}"
+        }
+        return jars.single()
+    }
+
+    private fun runConsumer(
+        label: String,
+        mainClass: String,
+        classes: File,
+        productionJarDirectory: File,
+        productionJarPrefix: String,
+        dependencies: Set<File>,
+    ) {
+        val productionJar = productionJar(productionJarDirectory, productionJarPrefix)
+        val classpath = (listOf(classes, productionJar) + dependencies)
+            .joinToString(File.pathSeparator, transform = File::getAbsolutePath)
+        val process = ProcessBuilder("java", "-cp", classpath, mainClass)
+            .redirectErrorStream(true)
+            .start()
+        val output = process.inputStream.bufferedReader().use { it.readText() }
+        require(process.waitFor() == 0) {
+            "$label legacy consumer failed: $output"
+        }
+        require("ISSUE-707-LEGACY-COMPATIBLE" in output) {
+            "$label legacy consumer did not print ISSUE-707-LEGACY-COMPATIBLE: $output"
+        }
+
+        val javap = ProcessBuilder("javap", "-classpath", classes.absolutePath, "-c", "-v", mainClass)
+            .redirectErrorStream(true)
+            .start()
+        val bytecode = javap.inputStream.bufferedReader().use { it.readText() }
+        require(javap.waitFor() == 0) {
+            "$label legacy consumer javap failed: $bytecode"
+        }
+        val directManagementReferences = managementMethods.filter { method ->
+            ".${method}:" in bytecode
+        }
+        require(directManagementReferences.isEmpty()) {
+            "$label legacy consumer directly references new management methods: $directManagementReferences"
+        }
+    }
+
+    @TaskAction
+    fun verify() {
+        runConsumer(
+            label = "Spring",
+            mainClass = "io.bluetape4k.aws.spring.s3.accessgrants.fixture.LegacyS3AccessGrantsConsumer",
+            classes = springClasses.get().asFile,
+            productionJarDirectory = springProductionJars.get().asFile,
+            productionJarPrefix = "bluetape4k-aws-spring-boot-",
+            dependencies = springDependencies.files,
+        )
+        runConsumer(
+            label = "Ktor",
+            mainClass = "io.bluetape4k.aws.ktor.s3.accessgrants.fixture.LegacyS3AccessGrantsKtorConsumer",
+            classes = ktorClasses.get().asFile,
+            productionJarDirectory = ktorProductionJars.get().asFile,
+            productionJarPrefix = "bluetape4k-aws-ktor-",
+            dependencies = ktorDependencies.files,
+        )
+    }
+}
+
 plugins {
     base
     `maven-publish`
@@ -767,6 +941,12 @@ val awsKotlinS3TablesInlineEvolutionDependencies =
     configurations.create("awsKotlinS3TablesInlineEvolutionDependencies") {
         configureAwsServiceConsumerFixtureVersions()
     }
+val issue707SpringLegacyDependencies = configurations.create("issue707SpringLegacyDependencies") {
+    configureAwsServiceConsumerFixtureVersions()
+}
+val issue707KtorLegacyDependencies = configurations.create("issue707KtorLegacyDependencies") {
+    configureAwsServiceConsumerFixtureVersions()
+}
 
 fun addConsumerFixtureDependency(
     configuration: Configuration,
@@ -879,6 +1059,14 @@ dependencies {
 
     awsKotlinS3TablesInlineEvolutionDependencies(libs.aws.kotlin.s3tables)
     awsKotlinS3TablesInlineEvolutionDependencies(rootLibs.kotlin.stdlib)
+
+    issue707SpringLegacyDependencies(libs.aws2.s3control)
+    issue707SpringLegacyDependencies(rootLibs.kotlin.stdlib)
+    issue707SpringLegacyDependencies(libs.kotlinx.coroutines.core)
+
+    issue707KtorLegacyDependencies(libs.aws.kotlin.s3control)
+    issue707KtorLegacyDependencies(rootLibs.kotlin.stdlib)
+    issue707KtorLegacyDependencies(libs.kotlinx.coroutines.core)
 }
 
 val awsKtorSqsConsumerFixtureSourceSet = sourceSets.create("awsKtorSqsConsumerFixture")
@@ -1110,6 +1298,136 @@ val compileAwsKotlinServiceConsumerFixture = registerAwsServiceConsumerFixtureCo
     "consumer-fixtures/aws-kotlin-services/classes",
     ":bluetape4k-aws-kotlin:jar",
 )
+
+val issue707LegacyFixtureRoot = layout.projectDirectory.dir("docs/superpowers/fixtures/issue-707")
+val issue707PreChangeStubRoot = layout.projectDirectory.dir("src/abi-fixtures/issue-707-s3-access-grants-pre-change")
+val issue707PreChangeJarDirectory = layout.buildDirectory.dir("consumer-fixtures/issue-707/pre-change-jars")
+val issue707SpringPreChangeStubClasses = layout.buildDirectory.dir("consumer-fixtures/issue-707/pre-change-spring-stub-classes")
+val issue707KtorPreChangeStubClasses = layout.buildDirectory.dir("consumer-fixtures/issue-707/pre-change-ktor-stub-classes")
+val issue707SpringLegacyClasses = layout.buildDirectory.dir("consumer-fixtures/issue-707/spring/classes")
+val issue707KtorLegacyClasses = layout.buildDirectory.dir("consumer-fixtures/issue-707/ktor/classes")
+
+val compileIssue707SpringPreChangeStubs = tasks.register<JavaCompile>("compileIssue707SpringPreChangeStubs") {
+    description = "Compiles the frozen pre-change Spring Access Grants API surface without the production JAR."
+    group = "verification"
+    source(fileTree(issue707PreChangeStubRoot.dir("spring")) { include("**/*.java") })
+    classpath = issue707SpringLegacyDependencies
+    destinationDirectory.set(issue707SpringPreChangeStubClasses)
+    options.release.set(25)
+    options.encoding = "UTF-8"
+}
+
+val compileIssue707KtorPreChangeStubs = tasks.register<JavaCompile>("compileIssue707KtorPreChangeStubs") {
+    description = "Compiles the frozen pre-change Ktor Access Grants API surface without the production JAR."
+    group = "verification"
+    source(fileTree(issue707PreChangeStubRoot.dir("ktor")) { include("**/*.java") })
+    classpath = issue707KtorLegacyDependencies
+    destinationDirectory.set(issue707KtorPreChangeStubClasses)
+    options.release.set(25)
+    options.encoding = "UTF-8"
+}
+
+val packageIssue707SpringPreChangeJar = tasks.register<Jar>("packageIssue707SpringPreChangeJar") {
+    description = "Packages the frozen pre-change Spring Access Grants API surface for the legacy consumer fixture."
+    group = "verification"
+    dependsOn(compileIssue707SpringPreChangeStubs)
+    from(issue707SpringPreChangeStubClasses)
+    archiveFileName.set("bluetape4k-aws-spring-boot-pre-change.jar")
+    destinationDirectory.set(issue707PreChangeJarDirectory)
+}
+
+val packageIssue707KtorPreChangeJar = tasks.register<Jar>("packageIssue707KtorPreChangeJar") {
+    description = "Packages the frozen pre-change Ktor Access Grants API surface for the legacy consumer fixture."
+    group = "verification"
+    dependsOn(compileIssue707KtorPreChangeStubs)
+    from(issue707KtorPreChangeStubClasses)
+    archiveFileName.set("bluetape4k-aws-ktor-pre-change.jar")
+    destinationDirectory.set(issue707PreChangeJarDirectory)
+}
+
+val issue707SpringLegacyFixtureSourceSet = sourceSets.create("issue707SpringLegacyFixture")
+tasks.named<JavaCompile>(issue707SpringLegacyFixtureSourceSet.compileJavaTaskName) {
+    options.release.set(25)
+}
+val compileIssue707SpringLegacyFixture = tasks.named<KotlinJvmCompile>(
+    issue707SpringLegacyFixtureSourceSet.getCompileTaskName("kotlin"),
+) {
+    source(fileTree(issue707LegacyFixtureRoot.dir("spring")) { include("*.kt") })
+    libraries.setFrom(
+        fileTree(issue707PreChangeJarDirectory) { include("bluetape4k-aws-spring-boot-*.jar") },
+        issue707SpringLegacyDependencies,
+    )
+    destinationDirectory.set(issue707SpringLegacyClasses)
+    compilerOptions.jvmTarget.set(JvmTarget.JVM_25)
+    compilerOptions.freeCompilerArgs.add("-jvm-default=enable")
+}
+
+val issue707KtorLegacyFixtureSourceSet = sourceSets.create("issue707KtorLegacyFixture")
+tasks.named<JavaCompile>(issue707KtorLegacyFixtureSourceSet.compileJavaTaskName) {
+    options.release.set(25)
+}
+val compileIssue707KtorLegacyFixture = tasks.named<KotlinJvmCompile>(
+    issue707KtorLegacyFixtureSourceSet.getCompileTaskName("kotlin"),
+) {
+    source(fileTree(issue707LegacyFixtureRoot.dir("ktor")) { include("*.kt") })
+    libraries.setFrom(
+        fileTree(issue707PreChangeJarDirectory) { include("bluetape4k-aws-ktor-*.jar") },
+        issue707KtorLegacyDependencies,
+    )
+    destinationDirectory.set(issue707KtorLegacyClasses)
+    compilerOptions.jvmTarget.set(JvmTarget.JVM_25)
+    compilerOptions.freeCompilerArgs.add("-jvm-default=enable")
+}
+
+val verifyIssue707AccessGrantsPreChangeJars = tasks.register<VerifyIssue707AccessGrantsPreChangeJarsTask>(
+    "verifyIssue707AccessGrantsPreChangeJars",
+) {
+    description = "Verifies the Issue #707 frozen pre-change API JARs contain no new management methods."
+    group = "verification"
+    dependsOn(packageIssue707SpringPreChangeJar, packageIssue707KtorPreChangeJar)
+    jarDirectory.set(issue707PreChangeJarDirectory)
+}
+
+compileIssue707SpringLegacyFixture.configure {
+    dependsOn(verifyIssue707AccessGrantsPreChangeJars)
+}
+compileIssue707KtorLegacyFixture.configure {
+    dependsOn(verifyIssue707AccessGrantsPreChangeJars)
+}
+
+val compileIssue707AccessGrantsLegacyFixtures = tasks.register("compileIssue707AccessGrantsLegacyFixtures") {
+    description = "Compiles the pre-change Issue #707 Access Grants consumers against isolated module JARs."
+    group = "verification"
+    dependsOn(
+        verifyIssue707AccessGrantsPreChangeJars,
+        compileIssue707SpringLegacyFixture,
+        compileIssue707KtorLegacyFixture,
+    )
+}
+
+val runIssue707AccessGrantsLegacyFixtures = tasks.register<VerifyIssue707AccessGrantsLegacyBytecodeTask>(
+    "runIssue707AccessGrantsLegacyFixtures",
+) {
+    description = "Runs pre-change Issue #707 Access Grants consumers against current module JARs."
+    group = "verification"
+    dependsOn(
+        compileIssue707AccessGrantsLegacyFixtures,
+        ":bluetape4k-aws-spring-boot:jar",
+        ":bluetape4k-aws-ktor:jar",
+    )
+    springClasses.set(issue707SpringLegacyClasses)
+    ktorClasses.set(issue707KtorLegacyClasses)
+    springProductionJars.set(layout.projectDirectory.dir("aws-spring-boot/build/libs"))
+    ktorProductionJars.set(layout.projectDirectory.dir("aws-ktor/build/libs"))
+    springDependencies.from(issue707SpringLegacyDependencies)
+    ktorDependencies.from(issue707KtorLegacyDependencies)
+}
+
+val verifyIssue707AccessGrantsLegacyBytecode = tasks.register("verifyIssue707AccessGrantsLegacyBytecode") {
+    description = "Verifies pre-change Issue #707 Access Grants consumers against additive post-change APIs."
+    group = "verification"
+    dependsOn(compileIssue707AccessGrantsLegacyFixtures, runIssue707AccessGrantsLegacyFixtures)
+}
 
 val kinesisDryRunFixtureRoot = layout.projectDirectory.dir("src/abi-fixtures/kinesis-dry-run-pre-change")
 val kinesisDryRunStubClasses = layout.buildDirectory.dir("consumer-fixtures/kinesis-dry-run/stub-classes")
@@ -1593,6 +1911,7 @@ val compatibilityCheck = tasks.register<WriteCompatibilityReportTask>("compatibi
             "verifyAwsKotlinS3TablesInlineEvolutionInvocations",
             "runAwsKotlinS3TablesInlineEvolutionConsumer",
             "compileAwsKotlinServiceConsumerFixture",
+            "verifyIssue707AccessGrantsLegacyBytecode",
         ),
     )
     dependsOn(
@@ -1617,6 +1936,7 @@ val compatibilityCheck = tasks.register<WriteCompatibilityReportTask>("compatibi
         verifyAwsKotlinS3TablesInlineEvolutionInvocations,
         runAwsKotlinS3TablesInlineEvolutionConsumer,
         compileAwsKotlinServiceConsumerFixture,
+        verifyIssue707AccessGrantsLegacyBytecode,
     )
     reportFile.set(layout.buildDirectory.file("reports/compatibility/compatibility-check.json"))
 }

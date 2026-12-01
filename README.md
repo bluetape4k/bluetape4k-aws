@@ -499,11 +499,27 @@ class GrantedObjectAccess(
 }
 ```
 
-`S3AccessGrantsOperations` covers the common read and data-access path:
-`getDataAccess`, `listCallerAccessGrants`, `listAccessGrants`,
-`listAccessGrantsInstances`, and `listAccessGrantsLocations`. Administrative
-create, update, and delete calls intentionally stay on the raw `S3ControlClient`
-and `S3ControlAsyncClient` beans so policy-changing operations remain explicit.
+`S3AccessGrantsOperations` returns native AWS SDK request/response models for
+the five read/data-access operations `getDataAccess`,
+`listCallerAccessGrants`, `listAccessGrants`, `listAccessGrantsInstances`, and
+`listAccessGrantsLocations`, plus the ten management operations
+`createAccessGrant`, `getAccessGrant`, `deleteAccessGrant`,
+`createAccessGrantsInstance`, `getAccessGrantsInstance`,
+`deleteAccessGrantsInstance`, `createAccessGrantsLocation`,
+`getAccessGrantsLocation`, `updateAccessGrantsLocation`, and
+`deleteAccessGrantsLocation`. The Spring template delegates each call once to
+the `S3ControlAsyncClient`; it adds no retry, timeout, request rewriting, or
+exception wrapping. Caller-owned implementations may keep implementing only the
+original five methods: the new methods are JVM-default methods that fail with a
+payload-free `UnsupportedOperationException` until the implementation opts in.
+
+Identity Center association (`associateAccessGrantsIdentityCenter`,
+`dissociateAccessGrantsIdentityCenter`), prefix lookup
+(`getAccessGrantsInstanceForPrefix`), resource-policy operations
+(`getAccessGrantsInstanceResourcePolicy`, `putAccessGrantsInstanceResourcePolicy`,
+`deleteAccessGrantsInstanceResourcePolicy`), and paginator/Flow facades remain
+available through the native `S3ControlClient` or `S3ControlAsyncClient` when
+needed; they are intentionally outside this facade's supported operation set.
 
 ### DynamoDB — Spring Boot Coroutine Repository
 

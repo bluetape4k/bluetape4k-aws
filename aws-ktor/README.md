@@ -276,7 +276,28 @@ Client-side encryption intentionally depends on an injected
 
 The plugin can use caller-owned `S3AccessGrantsKtorOperations`, a caller-owned
 `S3ControlClient`, or a plugin-managed client created from `AwsKtorCore`
-defaults plus service-specific customizers. Administrative create, update, and delete operations intentionally remain on the raw S3 Control client so the Ktor facade only wraps read/data-access paths that are useful in request handling.
+defaults plus service-specific customizers. The facade returns native Kotlin SDK
+models for `getDataAccess`, `listCallerAccessGrants`, `listAccessGrants`,
+`listAccessGrantsInstances`, `listAccessGrantsLocations`,
+`createAccessGrant`, `getAccessGrant`, `deleteAccessGrant`,
+`createAccessGrantsInstance`, `getAccessGrantsInstance`,
+`deleteAccessGrantsInstance`, `createAccessGrantsLocation`,
+`getAccessGrantsLocation`, `updateAccessGrantsLocation`, and
+`deleteAccessGrantsLocation`. Each template call is one native suspend client
+call: retry, timeout, request rewriting, and exception wrapping remain caller or
+SDK-client policy. New management methods are JVM-default methods for source and
+binary compatibility; a legacy caller-owned implementation receives a
+payload-free `UnsupportedOperationException` until it opts in.
+
+Identity Center association (`associateAccessGrantsIdentityCenter`,
+`dissociateAccessGrantsIdentityCenter`), prefix lookup
+(`getAccessGrantsInstanceForPrefix`), resource-policy operations
+(`getAccessGrantsInstanceResourcePolicy`, `putAccessGrantsInstanceResourcePolicy`,
+`deleteAccessGrantsInstanceResourcePolicy`), and paginator/Flow facades remain
+available on the native `S3ControlClient` and are intentionally deferred from
+this facade. A caller-owned client or operations facade is never closed by the
+plugin; only a plugin-created client is registered with the application resource
+lifecycle.
 
 ```kotlin
 import io.bluetape4k.aws.ktor.AwsKtorCore
