@@ -31,6 +31,7 @@ import org.gradle.api.tasks.TaskAction
 import org.gradle.api.tasks.JavaExec
 import org.gradle.api.tasks.compile.JavaCompile
 import org.gradle.api.publish.maven.tasks.GenerateMavenPom
+import org.gradle.jvm.tasks.Jar
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import org.jetbrains.kotlin.gradle.dsl.KotlinVersion
 import org.jetbrains.kotlin.gradle.tasks.KotlinJvmCompile
@@ -1299,9 +1300,50 @@ val compileAwsKotlinServiceConsumerFixture = registerAwsServiceConsumerFixtureCo
 )
 
 val issue707LegacyFixtureRoot = layout.projectDirectory.dir("docs/superpowers/fixtures/issue-707")
+val issue707PreChangeStubRoot = layout.projectDirectory.dir("src/abi-fixtures/issue-707-s3-access-grants-pre-change")
 val issue707PreChangeJarDirectory = layout.buildDirectory.dir("consumer-fixtures/issue-707/pre-change-jars")
+val issue707SpringPreChangeStubClasses = layout.buildDirectory.dir("consumer-fixtures/issue-707/pre-change-spring-stub-classes")
+val issue707KtorPreChangeStubClasses = layout.buildDirectory.dir("consumer-fixtures/issue-707/pre-change-ktor-stub-classes")
 val issue707SpringLegacyClasses = layout.buildDirectory.dir("consumer-fixtures/issue-707/spring/classes")
 val issue707KtorLegacyClasses = layout.buildDirectory.dir("consumer-fixtures/issue-707/ktor/classes")
+
+val compileIssue707SpringPreChangeStubs = tasks.register<JavaCompile>("compileIssue707SpringPreChangeStubs") {
+    description = "Compiles the frozen pre-change Spring Access Grants API surface without the production JAR."
+    group = "verification"
+    source(fileTree(issue707PreChangeStubRoot.dir("spring")) { include("**/*.java") })
+    classpath = issue707SpringLegacyDependencies
+    destinationDirectory.set(issue707SpringPreChangeStubClasses)
+    options.release.set(25)
+    options.encoding = "UTF-8"
+}
+
+val compileIssue707KtorPreChangeStubs = tasks.register<JavaCompile>("compileIssue707KtorPreChangeStubs") {
+    description = "Compiles the frozen pre-change Ktor Access Grants API surface without the production JAR."
+    group = "verification"
+    source(fileTree(issue707PreChangeStubRoot.dir("ktor")) { include("**/*.java") })
+    classpath = issue707KtorLegacyDependencies
+    destinationDirectory.set(issue707KtorPreChangeStubClasses)
+    options.release.set(25)
+    options.encoding = "UTF-8"
+}
+
+val packageIssue707SpringPreChangeJar = tasks.register<Jar>("packageIssue707SpringPreChangeJar") {
+    description = "Packages the frozen pre-change Spring Access Grants API surface for the legacy consumer fixture."
+    group = "verification"
+    dependsOn(compileIssue707SpringPreChangeStubs)
+    from(issue707SpringPreChangeStubClasses)
+    archiveFileName.set("bluetape4k-aws-spring-boot-pre-change.jar")
+    destinationDirectory.set(issue707PreChangeJarDirectory)
+}
+
+val packageIssue707KtorPreChangeJar = tasks.register<Jar>("packageIssue707KtorPreChangeJar") {
+    description = "Packages the frozen pre-change Ktor Access Grants API surface for the legacy consumer fixture."
+    group = "verification"
+    dependsOn(compileIssue707KtorPreChangeStubs)
+    from(issue707KtorPreChangeStubClasses)
+    archiveFileName.set("bluetape4k-aws-ktor-pre-change.jar")
+    destinationDirectory.set(issue707PreChangeJarDirectory)
+}
 
 val issue707SpringLegacyFixtureSourceSet = sourceSets.create("issue707SpringLegacyFixture")
 tasks.named<JavaCompile>(issue707SpringLegacyFixtureSourceSet.compileJavaTaskName) {
@@ -1340,9 +1382,17 @@ val compileIssue707KtorLegacyFixture = tasks.named<KotlinJvmCompile>(
 val verifyIssue707AccessGrantsPreChangeJars = tasks.register<VerifyIssue707AccessGrantsPreChangeJarsTask>(
     "verifyIssue707AccessGrantsPreChangeJars",
 ) {
-    description = "Verifies the Issue #707 fixture inputs are develop-baseline JARs without new management methods."
+    description = "Verifies the Issue #707 frozen pre-change API JARs contain no new management methods."
     group = "verification"
+    dependsOn(packageIssue707SpringPreChangeJar, packageIssue707KtorPreChangeJar)
     jarDirectory.set(issue707PreChangeJarDirectory)
+}
+
+compileIssue707SpringLegacyFixture.configure {
+    dependsOn(verifyIssue707AccessGrantsPreChangeJars)
+}
+compileIssue707KtorLegacyFixture.configure {
+    dependsOn(verifyIssue707AccessGrantsPreChangeJars)
 }
 
 val compileIssue707AccessGrantsLegacyFixtures = tasks.register("compileIssue707AccessGrantsLegacyFixtures") {

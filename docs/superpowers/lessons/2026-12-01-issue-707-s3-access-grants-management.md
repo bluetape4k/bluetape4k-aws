@@ -23,6 +23,9 @@
    그렇지 않으면 구현이 올바른데도 `exactly = 1`이 이전 테스트의 호출 때문에 실패한다.
 4. native SDK response contract는 대표 nullable/unknown enum을 실제 모델로 검증하되, 모델에 해당
    필드가 없는 delete response에는 억지 assertion을 추가하지 않는 것이 정확하다.
+5. hosted clean runner에서는 로컬에서 수동으로 복사한 pre-change JAR을 재현할 수 없다. ABI
+   fixture는 `src/abi-fixtures/issue-707-s3-access-grants-pre-change`의 committed stub source에서
+   매번 격리 JAR을 만들도록 연결해야 `build`와 compatibility gate가 동일한 입력을 사용한다.
 
 ## 검증 증적
 

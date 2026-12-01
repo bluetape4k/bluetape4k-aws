@@ -363,9 +363,12 @@
 - Generate: `build/consumer-fixtures/issue-707/` (ignored bytecode and temporary jars)
 - Evidence: `.bluetape/evidence/issue-707/` via workflow helper, not committed source
 
-- [x] **Step 1: pre-change interface jars and bytecode fixture를 만든다.**
+- [x] **Step 1: pre-change interface stubs와 bytecode fixture를 만든다.**
 
-  `develop` 기준의 isolated temporary worktree에서 `:bluetape4k-aws-spring-boot:jar`와 `:bluetape4k-aws-ktor:jar`를 만들고, 기존 5개 메서드만 구현한 fixture를 그 jars against compile한다. fixture bytecode에는 새 10개 메서드 override가 없어야 한다.
+  `src/abi-fixtures/issue-707-s3-access-grants-pre-change/**`에 `develop` 기준의
+  기존 5개 JVM 메서드만 선언한 Spring/Ktor Java stub을 고정한다. Gradle은 이 stub을
+  clean checkout마다 격리 pre-change JAR로 만들고, 기존 5개 메서드만 존재하며 새 10개
+  관리 메서드가 없는지 검사한다. 별도 worktree나 수동 JAR 복사는 사용하지 않는다.
 
 - [x] **Step 2: post-change classpath에서 legacy bytecode를 실행한다.**
 
@@ -388,21 +391,15 @@
 
   `compileIssue707AccessGrantsLegacyFixtures`는 `docs/superpowers/fixtures/issue-707/**`의 pre-change operations/consumers를 `build/consumer-fixtures/issue-707/**`로 컴파일하고, `runIssue707AccessGrantsLegacyFixtures`는 post-change module jars를 runtime classpath로 사용한다. Kotlin compile task는 `compilerOptions.jvmTarget.set(JvmTarget.JVM_25)`, `compilerOptions.freeCompilerArgs.add("-jvm-default=enable")`, 그리고 Step 1에서 만든 `build/consumer-fixtures/issue-707/pre-change-jars/*.jar`와 해당 SDK/coroutines dependencies만 `libraries` classpath로 설정한다. 현재 production jar는 pre-change compile classpath에 넣지 않는다. run task는 현재 feature branch의 `aws-spring-boot/build/libs/*.jar`와 `aws-ktor/build/libs/*.jar`, SDK/coroutines dependencies를 사용한다. 각 consumer main은 기존 5개 메서드가 정상 반환되는지 확인한 뒤, pre-change bytecode가 새 메서드 symbol을 직접 참조하지 않도록 `legacy.javaClass.getMethod("createAccessGrant", CreateAccessGrantRequest::class.java, Continuation::class.java).invoke(legacy, request, continuation)`을 호출한다. 여기서 `continuation`은 `EmptyCoroutineContext`를 사용한 `Continuation<Any?>` fixture이고, 호출은 `runBlocking` 내부 helper에서 수행한다. `InvocationTargetException.cause`가 payload 없는 `UnsupportedOperationException`인지 assertion하고, `javap -c -v` 결과의 legacy consumer constant pool/code에 새 method descriptor 직접 참조가 없는지 확인한다. 성공 시 `ISSUE-707-LEGACY-COMPATIBLE`를 출력한다.
 
-  Step 1의 pre-change jar 생성과 Step 2의 task 실행은 다음 명령으로 연결한다.
+  Step 1의 stub JAR 생성과 Step 2의 task 실행은 하나의 Gradle task graph로 연결한다.
 
   ```bash
-  pre_change_worktree="$(mktemp -d "${TMPDIR:-/tmp}/issue-707-pre-change.XXXXXX")"
-  git worktree add --detach "$pre_change_worktree" 07482e103545f4dbaf33afe2113808cf22943ad4
-  (
-    cd "$pre_change_worktree"
-    ./gradlew :bluetape4k-aws-spring-boot:jar :bluetape4k-aws-ktor:jar --no-daemon
-  )
-  mkdir -p build/consumer-fixtures/issue-707/pre-change-jars
-  cp "$pre_change_worktree"/aws-spring-boot/build/libs/*.jar build/consumer-fixtures/issue-707/pre-change-jars/
-  cp "$pre_change_worktree"/aws-ktor/build/libs/*.jar build/consumer-fixtures/issue-707/pre-change-jars/
-  git worktree remove --force "$pre_change_worktree"
   ./gradlew verifyIssue707AccessGrantsLegacyBytecode --no-daemon
   ```
+
+  `verifyIssue707AccessGrantsPreChangeJars`가 두 committed stub source를 먼저
+  compile/package하고 public signature를 확인하므로, hosted CI의 clean checkout에서도
+  동일한 pre-change 입력이 재현된다.
 
   Expected: both consumers compile against the pre-change jars, link against post-change jars, print `ISSUE-707-LEGACY-COMPATIBLE`, and exit zero. The task fails closed if either pre-change jar, fixture class, expected message, old-method invocation, or default unsupported assertion is missing. The existing `compatibilityCheck` must list and depend on `verifyIssue707AccessGrantsLegacyBytecode`, so running the repository compatibility gate cannot silently omit this proof.
 

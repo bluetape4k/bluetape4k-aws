@@ -62,9 +62,13 @@ P3 관찰은 구현 차단 사유가 아니며, 이번 변경의 README/KDoc sou
   위임과 fake/mock 계약까지만 검증했다.
 - Identity Center associate/dissociate, instance prefix, instance resource policy, paginator/Flow
   facade는 의도적으로 추가하지 않았고 native SDK client 범위로 남겼다.
-- pre-change JAR는 승인된 `develop` merge base에서 생성했으며, fixture가 post-change JAR에서
-  실행되고 fallback 메시지와 direct new-symbol 부재를 확인했다. 이는 hosted consumer matrix의
-  대체가 아니다.
+- pre-change API는 승인된 `develop` merge base의 5개 JVM 메서드를 고정한 committed stub source에서
+  매번 격리 JAR로 생성하며, fixture가 post-change JAR에서 실행되고 fallback 메시지와 direct
+  new-symbol 부재를 확인한다. 이는 hosted consumer matrix의 대체가 아니다.
+- PR #708의 첫 hosted run은 clean runner에 수동 pre-change JAR이 없어서 fixture compile이 실패했다.
+  `src/abi-fixtures/issue-707-s3-access-grants-pre-change`의 Spring/Ktor stub을 Gradle task graph에
+  연결해 clean checkout에서도 동일한 ABI 입력을 재현하도록 수정했다. 수정 후 hosted exact-head
+  CI 재검증은 별도 delivery gate로 남긴다.
 - PR 생성 후에는 같은 exact head의 hosted required checks, review/thread read-back, mergeability를
   새로 확인해야 한다. 이 로컬 gate에서는 PR/merge/push를 수행하지 않는다.
 
