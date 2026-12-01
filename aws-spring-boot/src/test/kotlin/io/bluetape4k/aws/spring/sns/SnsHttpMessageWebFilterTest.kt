@@ -220,6 +220,23 @@ class SnsHttpMessageWebFilterTest: AbstractSnsTest() {
     }
 
     @Test
+    fun `paused scheduler drains every queued task when released`() {
+        val pausedScheduler = PausedScheduler()
+        val executedTasks = AtomicInteger()
+        try {
+            pausedScheduler.scheduler.schedule { executedTasks.incrementAndGet() }
+            pausedScheduler.scheduler.schedule { executedTasks.incrementAndGet() }
+            pausedScheduler.awaitTask(BARRIER_TIMEOUT_SECONDS)
+
+            pausedScheduler.release()
+
+            executedTasks.get() shouldBeEqualTo 2
+        } finally {
+            pausedScheduler.close()
+        }
+    }
+
+    @Test
     fun `chunked oversized body is rejected and releases every pooled chunk`() {
         val factory = NettyDataBufferFactory(ByteBufAllocator.DEFAULT)
         val first = factory.wrap(ByteArray(SnsHttpMessageLimits.MAX_BYTES))
@@ -370,13 +387,13 @@ class SnsHttpMessageWebFilterTest: AbstractSnsTest() {
     }
 
     private class PausedScheduler: Scheduler {
-        private val task = AtomicReference<Runnable>()
+        private val tasks = ConcurrentLinkedQueue<Runnable>()
         private val taskStarted = CountDownLatch(1)
         val scheduler: Scheduler = this
 
         override fun createWorker(): Scheduler.Worker = object: Scheduler.Worker {
             override fun schedule(task: Runnable): Disposable {
-                this@PausedScheduler.task.set(task)
+                this@PausedScheduler.tasks.add(task)
                 taskStarted.countDown()
                 return Disposables.never()
             }
@@ -399,7 +416,10 @@ class SnsHttpMessageWebFilterTest: AbstractSnsTest() {
         }
 
         fun release() {
-            task.getAndSet(null)?.run()
+            while (true) {
+                val task = tasks.poll() ?: return
+                task.run()
+            }
         }
 
         fun close() {
