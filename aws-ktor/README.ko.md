@@ -285,7 +285,26 @@ Client-side encryption은 KMS에 직접 의존하지 않고 `S3KtorDataKeyProvid
 ![Ktor S3 Access Grants flow](../docs/images/readme-diagrams/aws-ktor-s3-access-grants-flow-01.png)
 
 Plugin은 caller-owned `S3AccessGrantsKtorOperations`, caller-owned
-`S3ControlClient`, 또는 `AwsKtorCore` 기본값과 service-specific customizer로 만든 plugin-managed client를 사용할 수 있습니다. Administrative create, update, delete operation은 raw S3 Control client에 남겨 두었습니다. Ktor facade는 request handling에 유용한 read/data-access path만 감쌉니다.
+`S3ControlClient`, 또는 `AwsKtorCore` 기본값과 service-specific customizer로 만든
+plugin-managed client를 사용할 수 있습니다. Facade는 native Kotlin SDK 모델을
+그대로 반환하며 `getDataAccess`, `listCallerAccessGrants`, `listAccessGrants`,
+`listAccessGrantsInstances`, `listAccessGrantsLocations`, `createAccessGrant`,
+`getAccessGrant`, `deleteAccessGrant`, `createAccessGrantsInstance`,
+`getAccessGrantsInstance`, `deleteAccessGrantsInstance`,
+`createAccessGrantsLocation`, `getAccessGrantsLocation`,
+`updateAccessGrantsLocation`, `deleteAccessGrantsLocation`을 제공합니다. 각
+template 호출은 native suspend client를 한 번만 호출하며 retry, timeout, request 재작성,
+예외 포장은 caller 또는 SDK client 정책으로 남깁니다. 새 관리 메서드는 source/binary
+호환성을 위해 JVM default로 제공하므로 기존 caller-owned 구현체는 opt-in 전까지
+payload 없는 `UnsupportedOperationException`을 받습니다.
+
+Identity Center 연결(`associateAccessGrantsIdentityCenter`,
+`dissociateAccessGrantsIdentityCenter`), prefix 조회(`getAccessGrantsInstanceForPrefix`),
+resource policy 작업(`getAccessGrantsInstanceResourcePolicy`,
+`putAccessGrantsInstanceResourcePolicy`, `deleteAccessGrantsInstanceResourcePolicy`),
+paginator/Flow facade는 native `S3ControlClient`에서 계속 사용할 수 있으며 이 facade에는
+의도적으로 포함하지 않았습니다. Caller-owned client나 operations facade는 plugin이
+닫지 않고, plugin이 생성한 client만 application resource lifecycle에 등록합니다.
 
 ```kotlin
 import io.bluetape4k.aws.ktor.AwsKtorCore

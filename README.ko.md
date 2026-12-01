@@ -488,11 +488,26 @@ class GrantedObjectAccess(
 }
 ```
 
-`S3AccessGrantsOperations` 는 일반적인 read/data-access 경로인 `getDataAccess`,
-`listCallerAccessGrants`, `listAccessGrants`, `listAccessGrantsInstances`,
-`listAccessGrantsLocations` 를 제공합니다. 관리용 create/update/delete 호출은 의도적으로
-raw `S3ControlClient` 와 `S3ControlAsyncClient` bean 에 남겨 정책을 바꾸는 작업이
-명시적으로 드러나게 합니다.
+`S3AccessGrantsOperations` 는 AWS SDK native request/response 모델을 그대로 반환합니다.
+일반 read/data-access 작업인 `getDataAccess`, `listCallerAccessGrants`,
+`listAccessGrants`, `listAccessGrantsInstances`, `listAccessGrantsLocations`와
+관리 작업인 `createAccessGrant`, `getAccessGrant`, `deleteAccessGrant`,
+`createAccessGrantsInstance`, `getAccessGrantsInstance`,
+`deleteAccessGrantsInstance`, `createAccessGrantsLocation`,
+`getAccessGrantsLocation`, `updateAccessGrantsLocation`,
+`deleteAccessGrantsLocation`을 제공합니다. Spring template은 각 호출을
+`S3ControlAsyncClient`에 한 번만 위임하며 retry, timeout, request 재작성, 예외 포장을
+추가하지 않습니다. 기존 다섯 메서드만 구현한 caller-owned 구현체도 그대로 사용할 수
+있도록 새 메서드는 JVM default로 제공되고, 구현체가 명시적으로 지원하기 전에는 payload
+없는 `UnsupportedOperationException`을 던집니다.
+
+Identity Center 연결(`associateAccessGrantsIdentityCenter`,
+`dissociateAccessGrantsIdentityCenter`), prefix 조회(`getAccessGrantsInstanceForPrefix`),
+resource policy 작업(`getAccessGrantsInstanceResourcePolicy`,
+`putAccessGrantsInstanceResourcePolicy`, `deleteAccessGrantsInstanceResourcePolicy`),
+paginator/Flow facade는 필요할 때 native `S3ControlClient` 또는
+`S3ControlAsyncClient`에서 사용할 수 있으며, 이 facade의 지원 범위에는 의도적으로
+포함하지 않습니다.
 
 ### DynamoDB — Spring Boot Coroutine Repository
 

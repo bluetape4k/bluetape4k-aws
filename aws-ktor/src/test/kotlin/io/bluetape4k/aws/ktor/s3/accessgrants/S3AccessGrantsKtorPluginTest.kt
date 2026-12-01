@@ -31,6 +31,9 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.TestInstance
 import aws.smithy.kotlin.runtime.net.url.Url as SmithyUrl
+import aws.sdk.kotlin.services.s3control.model.CreateAccessGrantRequest
+import kotlinx.coroutines.CancellationException
+import io.mockk.coEvery
 
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class S3AccessGrantsKtorPluginTest {
@@ -142,6 +145,31 @@ class S3AccessGrantsKtorPluginTest {
             .toRuntime()
             .shouldNotBeNull()
 
+        runtime.stop()
+
+        verify(exactly = 0) { client.close() }
+    }
+
+    @Test
+    fun `injected client remains open when operations fail or cancel`() = runSuspendIO {
+        val failure = IllegalStateException("AccessDenied")
+        val template = S3AccessGrantsKtorTemplate(client)
+        coEvery { client.createAccessGrant(any<CreateAccessGrantRequest>()) } throws failure
+
+        assertFailsWith<IllegalStateException> {
+            template.createAccessGrant(CreateAccessGrantRequest { accountId = "123456789012" })
+        }
+        val runtime = S3AccessGrantsKtorRuntime(template)
+        runtime.stop()
+
+        verify(exactly = 0) { client.close() }
+
+        clearMocks(client)
+        val cancellation = CancellationException("cancelled")
+        coEvery { client.createAccessGrant(any<CreateAccessGrantRequest>()) } throws cancellation
+        assertFailsWith<CancellationException> {
+            template.createAccessGrant(CreateAccessGrantRequest { accountId = "123456789012" })
+        }
         runtime.stop()
 
         verify(exactly = 0) { client.close() }

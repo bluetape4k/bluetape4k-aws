@@ -63,7 +63,7 @@
 - Read: 승인 spec, 위 파일 지도, 현재 `develop` 기준 commit
 - Create: `docs/superpowers/reviews/2026-12-01-issue-707-s3-access-grants-management-plan-review.md`
 
-- [ ] **Step 1: clean worktree와 기준 head를 확인한다.**
+- [x] **Step 1: clean worktree와 기준 head를 확인한다.**
 
   ```bash
   test "$(git branch --show-current)" = "feat/issue-707-access-grants-management-api"
@@ -74,7 +74,7 @@
 
   Expected: feature branch의 merge base가 승인된 `develop` commit이고 working tree가 clean이다. plan checkpoint commit을 포함한 이후 HEAD를 특정 hash로 고정하지 않는다. 다른 변경이 보이면 해당 변경을 버리지 말고 계획 실행을 중단한다.
 
-- [ ] **Step 2: baseline Access Grants 테스트를 fresh 실행한다.**
+- [x] **Step 2: baseline Access Grants 테스트를 fresh 실행한다.**
 
   ```bash
   ./gradlew :bluetape4k-aws-spring-boot:cleanTest \
@@ -89,7 +89,7 @@
 
   Expected: 각 모듈 `BUILD SUCCESSFUL`; Spring 14개와 Ktor 14개, failure/error/skipped 0을 XML과 Gradle 출력으로 기록한다.
 
-- [ ] **Step 3: 승인된 spec과 이 계획의 traceability를 표로 확인한다.**
+- [x] **Step 3: 승인된 spec과 이 계획의 traceability를 표로 확인한다.**
 
   계획 review artifact에 다음을 기록한다: six-lens 독립 검토, spec의 10개 작업과 파일/테스트 매핑, default fallback source/binary 계약, README/KDoc 네 경로, rollback/N/A, P0/P1/P2/P3 결과. 구현 전 계획 승인 전에는 RED 또는 production code를 변경하지 않는다.
 
@@ -101,7 +101,7 @@
 - Create: `aws-ktor/src/test/kotlin/io/bluetape4k/aws/ktor/s3/accessgrants/S3AccessGrantsKtorOperationsCompatibilityTest.kt`
 - Modify: 두 기존 template test 파일에 10개 delegation 테스트의 RED를 추가
 
-- [ ] **Step 1: 기존 5개만 구현한 caller-owned fixture를 작성한다.**
+- [x] **Step 1: 기존 5개만 구현한 caller-owned fixture를 작성한다.**
 
   각 fixture는 현재 interface의 `getDataAccess`, `listCallerAccessGrants`, `listAccessGrants`, `listAccessGrantsInstances`, `listAccessGrantsLocations`만 override한다. 새 메서드는 fixture 소스에 작성하지 않는다. 아래 호출 계약을 테스트에 고정한다.
 
@@ -116,7 +116,7 @@
 
   Ktor fixture는 `CreateAccessGrantRequest { }` Kotlin builder로 같은 검증을 수행한다. 이 단계의 expected RED는 새 interface 메서드가 아직 없거나, default fallback이 아직 없어서 fixture 호출이 컴파일되지 않는 것이다.
 
-- [ ] **Step 2: Spring template의 10개 delegation RED를 작성한다.**
+- [x] **Step 2: Spring template의 10개 delegation RED를 작성한다.**
 
   `S3AccessGrantsCoroutinesTemplateTest`에 아래 10개 테스트 이름과 타입쌍을 추가하고, 각 fake future의 응답 identity와 `verify(exactly = 1)`를 요구한다.
 
@@ -133,11 +133,11 @@
   | `updateAccessGrantsLocation delegates to S3 Control async client` | `UpdateAccessGrantsLocationRequest`/`UpdateAccessGrantsLocationResponse` | `client.updateAccessGrantsLocation(request)` |
   | `deleteAccessGrantsLocation delegates to S3 Control async client` | `DeleteAccessGrantsLocationRequest`/`DeleteAccessGrantsLocationResponse` | `client.deleteAccessGrantsLocation(request)` |
 
-- [ ] **Step 3: Ktor template의 10개 delegation RED를 작성한다.**
+- [x] **Step 3: Ktor template의 10개 delegation RED를 작성한다.**
 
   `S3AccessGrantsKtorTemplateTest`에 동일한 10개 테스트를 `runSuspendIO`, `coEvery`, `coVerify(exactly = 1)`로 작성한다. 각 결과는 `shouldBeSameInstanceAs response`로 native response identity를 증명하고, MockK `slot`/`capture`와 `shouldBeSameInstanceAs request`로 각 request instance가 그대로 전달되는지 검증한다.
 
-- [ ] **Step 4: RED만 실행하고 실패 원인을 기록한다.**
+- [x] **Step 4: RED만 실행하고 실패 원인을 기록한다.**
 
   ```bash
   ./gradlew :bluetape4k-aws-spring-boot:test \
@@ -160,11 +160,11 @@
 - Modify: `aws-ktor/src/main/kotlin/io/bluetape4k/aws/ktor/s3/accessgrants/S3AccessGrantsKtorOperations.kt`
 - Modify: 두 compatibility test와 `NoopS3AccessGrantsOperations.kt`
 
-- [ ] **Step 1: native imports와 Korean KDoc를 추가한다.**
+- [x] **Step 1: native imports와 Korean KDoc를 추가한다.**
 
   각 interface에 다음 request/response import와 per-method Korean KDoc를 추가한다: `CreateAccessGrant`, `GetAccessGrant`, `DeleteAccessGrant`, `CreateAccessGrantsInstance`, `GetAccessGrantsInstance`, `DeleteAccessGrantsInstance`, `CreateAccessGrantsLocation`, `GetAccessGrantsLocation`, `UpdateAccessGrantsLocation`, `DeleteAccessGrantsLocation`의 Request/Response 쌍.
 
-- [ ] **Step 2: payload 없는 default fallback을 구현한다.**
+- [x] **Step 2: payload 없는 default fallback을 구현한다.**
 
   각 interface에 아래와 같은 private helper와 10개 `suspend` default method를 추가한다. 메서드 이름과 반환 타입은 작업 매트릭스와 정확히 일치시킨다.
 
@@ -180,11 +180,11 @@
 
   위 패턴을 나머지 9개에 동일하게 적용하되 request/response 타입과 operation 문자열만 각각 `getAccessGrant`, `deleteAccessGrant`, `createAccessGrantsInstance`, `getAccessGrantsInstance`, `deleteAccessGrantsInstance`, `createAccessGrantsLocation`, `getAccessGrantsLocation`, `updateAccessGrantsLocation`, `deleteAccessGrantsLocation`으로 바꾼다. request 값은 예외에 포함하지 않는다. Kotlin/JVM default 설정(`-jvm-default=enable`)을 확인하고 private helper가 public API에 노출되지 않는지 `javap`로 확인한다.
 
-- [ ] **Step 3: 기존 custom implementation과 Noop fixture를 검증한다.**
+- [x] **Step 3: 기존 custom implementation과 Noop fixture를 검증한다.**
 
   `NoopS3AccessGrantsOperations`는 기존 5개만 유지한다. compatibility test는 새 메서드를 override하지 않은 구현체의 source compile, default unsupported message, SDK client 미호출을 검증한다.
 
-- [ ] **Step 4: interface RED를 GREEN으로 전환한다.**
+- [x] **Step 4: interface RED를 GREEN으로 전환한다.**
 
   ```bash
   ./gradlew :bluetape4k-aws-spring-boot:test \
@@ -204,7 +204,7 @@
 - Modify: `aws-spring-boot/src/main/kotlin/io/bluetape4k/aws/spring/s3/accessgrants/S3AccessGrantsCoroutinesTemplate.kt`
 - Modify: `aws-spring-boot/src/test/kotlin/io/bluetape4k/aws/spring/s3/accessgrants/S3AccessGrantsCoroutinesTemplateTest.kt`
 
-- [ ] **Step 1: 10개 native delegation을 구현한다.**
+- [x] **Step 1: 10개 native delegation을 구현한다.**
 
   각 override는 다음 형태를 유지한다.
 
@@ -217,11 +217,11 @@
 
   나머지 9개도 같은 단일-expression 형태로 구현한다. `withContext`, retry, sleep, timeout, request copy/default, exception wrapping을 추가하지 않는다. `await()` cancellation과 native SDK exception identity를 보존한다.
 
-- [ ] **Step 2: request/response와 error contract 테스트를 GREEN으로 만든다.**
+- [x] **Step 2: request/response와 error contract 테스트를 GREEN으로 만든다.**
 
   10개 테스트는 fake future가 반환한 response와 결과가 같은 instance인지, client operation이 정확히 한 번 호출되는지 확인한다. 각 Java response에 SDK가 선언한 nullable 필드가 있으면 null과 설정값을 교차 검증하고, enum 필드가 있으면 `UNKNOWN_TO_SDK_VERSION` 값을 그대로 반환하는지 대표 response fixture로 검증한다. 하나의 테스트는 `CompletableFuture`를 exceptionally complete해 SDK exception이 그대로 전파되는지, 하나는 cancelled future로 coroutine cancellation이 감싸지지 않는지 확인한다.
 
-- [ ] **Step 3: Spring guard/lifecycle 회귀를 실행한다.**
+- [x] **Step 3: Spring guard/lifecycle 회귀를 실행한다.**
 
   ```bash
   ./gradlew :bluetape4k-aws-spring-boot:test \
@@ -237,7 +237,7 @@
 - Modify: `aws-ktor/src/main/kotlin/io/bluetape4k/aws/ktor/s3/accessgrants/S3AccessGrantsKtorTemplate.kt`
 - Modify: `aws-ktor/src/test/kotlin/io/bluetape4k/aws/ktor/s3/accessgrants/S3AccessGrantsKtorTemplateTest.kt`
 
-- [ ] **Step 1: 10개 native suspend delegation을 구현한다.**
+- [x] **Step 1: 10개 native suspend delegation을 구현한다.**
 
   ```kotlin
   override suspend fun createAccessGrant(
@@ -248,7 +248,7 @@
 
   나머지 9개도 같은 단일 호출로 구현한다. Kotlin SDK response와 nullable 값을 변환하지 않고 그대로 반환한다. retry/backoff/timeout/dispatcher/client close를 template에 넣지 않는다.
 
-- [ ] **Step 2: nullable/unknown enum/native response contract를 추가한다.**
+- [x] **Step 2: nullable/unknown enum/native response contract를 추가한다.**
 
   아래 response matrix의 두 SDK 타입을 각각 fixture로 만들고, 선언된 nullable 필드는 null과 설정값을 모두 검증한다. `Delete*Response`는 SDK 모델에 nullable/enum 필드가 없음을 확인하는 행으로 남긴다.
 
@@ -267,7 +267,7 @@
 
   Java enum은 `UNKNOWN_TO_SDK_VERSION`, Kotlin enum은 `Permission.SdkUnknown("ADMIN")`를 사용한다. 실제 SDK source/javap 선언과 위 matrix가 다르면 구현 전에 matrix를 수정하고, enum이 없는 행은 생략 근거를 테스트 표에 남긴다.
 
-- [ ] **Step 3: Ktor plugin lifecycle/ownership 회귀를 실행한다.**
+- [x] **Step 3: Ktor plugin lifecycle/ownership 회귀를 실행한다.**
 
   ```bash
   ./gradlew :bluetape4k-aws-ktor:test \
@@ -284,15 +284,15 @@
 - Modify: `aws-ktor/src/test/kotlin/io/bluetape4k/aws/ktor/s3/accessgrants/S3AccessGrantsKtorPluginTest.kt`
 - Modify: 두 template test와 compatibility test
 
-- [ ] **Step 1: `AccessDenied`와 validation exception 투명성을 검증한다.**
+- [x] **Step 1: `AccessDenied`와 validation exception 투명성을 검증한다.**
 
   fake client가 원래 SDK exception을 던지도록 하고 결과 exception instance/type/message가 변형되지 않는지 확인한다. `request.toString()`, credential, policy, ARN/prefix 값이 새 예외나 로그에 삽입되지 않는 assertion을 둔다.
 
-- [ ] **Step 2: facade 자체 retry/backoff/timeout 부재를 검증한다.**
+- [x] **Step 2: facade 자체 retry/backoff/timeout 부재를 검증한다.**
 
   mutating operation fake client가 한 번의 호출에서 실패하도록 구성하고 invocation count가 1인지 확인한다. 테스트에는 `delay`, `sleep`, retry helper를 사용하지 않는다. caller/SDK client 설정이 유일한 retry/deadline 주체라는 KDoc와 함께 검증한다.
 
-- [ ] **Step 3: 예외/cancellation 시 client 소유권을 검증한다.**
+- [x] **Step 3: 예외/cancellation 시 client 소유권을 검증한다.**
 
   Ktor injected client는 template 호출이 실패하거나 cancellation되어도 `close()` 호출 횟수가 0인지, plugin-created client는 기존 `runtime.stop()`에서만 1회인지 확인한다. Spring custom client는 context close 이후 caller-owned client close 책임이 바뀌지 않는지 기존 bean test로 확인한다.
 
@@ -306,15 +306,15 @@
 - Modify: `aws-ktor/README.ko.md`
 - Modify: 두 operations interface KDoc
 
-- [ ] **Step 1: root README의 Spring Access Grants 설명을 갱신한다.**
+- [x] **Step 1: root README의 Spring Access Grants 설명을 갱신한다.**
 
   기존 raw-only 문장을 지원 작업 10개와 보류 작업 목록으로 교체한다. Spring은 `runtimeOnly("software.amazon.awssdk:s3control")`가 필요하다는 optional classpath 경계를 유지하고, custom bean/default fallback과 native client 사용 경계를 설명한다.
 
-- [ ] **Step 2: Ktor README의 plugin 설명을 갱신한다.**
+- [x] **Step 2: Ktor README의 plugin 설명을 갱신한다.**
 
   English/Korean 양쪽에서 `application.s3AccessGrants()`가 10개 관리 작업과 기존 5개 작업을 제공한다고 명시한다. Identity Center/prefix/resource-policy/paginator 작업은 native `S3ControlClient`로 계속 사용할 수 있지만 facade 밖이라는 점, caller-owned operations/client와 plugin-created client close 소유권을 유지한다는 점을 같은 구조로 적는다.
 
-- [ ] **Step 3: KDoc와 source-name parity를 검증한다.**
+- [x] **Step 3: KDoc와 source-name parity를 검증한다.**
 
   두 interface의 한국어 KDoc에 각 메서드 목적, native request/response, default unsupported fallback, cancellation/error 투명성을 적는다. 같은 KDoc에 이번 facade의 지원 범위와 함께 `associateAccessGrantsIdentityCenter`, `dissociateAccessGrantsIdentityCenter`, `getAccessGrantsInstanceForPrefix`, `getAccessGrantsInstanceResourcePolicy`, `putAccessGrantsInstanceResourcePolicy`, `deleteAccessGrantsInstanceResourcePolicy`, paginator/Flow facade가 deferred되어 native SDK client 범위에 남는다는 경계를 명시한다. 아래 검사를 실행한다.
 
@@ -363,11 +363,11 @@
 - Generate: `build/consumer-fixtures/issue-707/` (ignored bytecode and temporary jars)
 - Evidence: `.bluetape/evidence/issue-707/` via workflow helper, not committed source
 
-- [ ] **Step 1: pre-change interface jars and bytecode fixture를 만든다.**
+- [x] **Step 1: pre-change interface jars and bytecode fixture를 만든다.**
 
   `develop` 기준의 isolated temporary worktree에서 `:bluetape4k-aws-spring-boot:jar`와 `:bluetape4k-aws-ktor:jar`를 만들고, 기존 5개 메서드만 구현한 fixture를 그 jars against compile한다. fixture bytecode에는 새 10개 메서드 override가 없어야 한다.
 
-- [ ] **Step 2: post-change classpath에서 legacy bytecode를 실행한다.**
+- [x] **Step 2: post-change classpath에서 legacy bytecode를 실행한다.**
 
   현재 feature branch의 new jars와 SDK jars를 classpath에 두고 pre-change fixture main/test를 실행한다. 기존 5개 메서드 호출은 정상 반환하고, 새 메서드 호출은 JVM default `UnsupportedOperationException`으로 끝나야 한다. source-recompiled fixture도 별도로 compile한다.
 
@@ -406,7 +406,7 @@
 
   Expected: both consumers compile against the pre-change jars, link against post-change jars, print `ISSUE-707-LEGACY-COMPATIBLE`, and exit zero. The task fails closed if either pre-change jar, fixture class, expected message, old-method invocation, or default unsupported assertion is missing. The existing `compatibilityCheck` must list and depend on `verifyIssue707AccessGrantsLegacyBytecode`, so running the repository compatibility gate cannot silently omit this proof.
 
-- [ ] **Step 3: targeted/full/static verification을 순서대로 실행한다.**
+- [x] **Step 3: targeted/full/static verification을 순서대로 실행한다.**
 
   ```bash
   ./gradlew :bluetape4k-aws-spring-boot:test \
@@ -424,7 +424,7 @@
 
   `javap -public -s`로 두 interface의 old 5개 descriptor가 유지되고 새 10개 descriptor가 additive인지 비교한다. Gradle test XML에서 failure/error/skipped를 직접 읽고, skipped 또는 실패를 성공으로 기록하지 않는다.
 
-- [ ] **Step 4: 변경 범위와 dependency/lifecycle 불변을 검사한다.**
+- [x] **Step 4: 변경 범위와 dependency/lifecycle 불변을 검사한다.**
 
   ```bash
   git diff --name-only origin/develop --
@@ -471,15 +471,15 @@
 - Create: `docs/superpowers/lessons/2026-12-01-issue-707-s3-access-grants-management.md`
 - Modify: this plan’s checkboxes and review traceability
 
-- [ ] **Step 1: module slice별 final code review를 수행한다.**
+- [x] **Step 1: module slice별 final code review를 수행한다.**
 
   `aws-spring-boot`와 `aws-ktor`를 분리해 performance, stability, security, operator/Ops, developer/API, user/caller 관점의 P0/P1/P2/P3 결과를 기록한다. 변경된 public KDoc/README, classpath guard, caller-owned implementation, `-jvm-default=enable`, native response identity, cancellation/close, pre-change bytecode evidence를 통합 확인한다. P0/P1이 0이 아니면 해당 Task로 돌아가 수정하고 lane을 재실행한다.
 
-- [ ] **Step 2: lesson과 N/A를 기록한다.**
+- [x] **Step 2: lesson과 N/A를 기록한다.**
 
   새 dependency·real AWS/emulator·benchmark·release artifact·observability 변경이 없다는 근거, Ktor `api`와 Spring `compileOnly`의 차이, default unsupported fallback의 의도, pre-change bytecode 검증 한계를 한국어 lesson에 남긴다.
 
-- [ ] **Step 3: Lore checkpoint를 커밋하고 workflow evidence를 갱신한다.**
+- [x] **Step 3: Lore checkpoint를 커밋하고 workflow evidence를 갱신한다.**
 
   각 커밋은 결정 이유, 제약, 거부한 대안, 테스트와 미검증 항목을 Korean Lore trailer로 기록한다. PR/merge는 이 승인 범위에서 수행하지 않는다.
 
@@ -502,13 +502,13 @@
 
 ## 완료 정의
 
-- [ ] 계획 review에서 P0=0, P1=0이며 사용자 계획 승인을 받았다.
-- [ ] RED를 확인한 뒤 두 interface, 두 template, 두 모듈 테스트와 docs를 구현했다.
-- [ ] 10개 작업의 request 전달·response identity·one-shot 호출이 양 모듈에서 통과했다.
-- [ ] pre-change bytecode runtime과 post-change source fixture가 모두 통과했다.
-- [ ] nullable/unknown enum, native exception/`AccessDenied`, cancellation, retry count, close ownership 테스트가 통과했다.
-- [ ] Spring guard와 Ktor plugin lifecycle 회귀가 통과했다.
-- [ ] 네 README와 두 interface KDoc의 지원/보류 matrix가 source와 일치한다.
-- [ ] targeted/full module test, detekt, compatibility, jar/`javap`, terminology, diff-check 결과를 기록했다.
-- [ ] final review의 P0=0, P1=0, P2/P3 disposition과 Korean lesson이 기록됐다.
-- [ ] PR/merge는 별도 fresh approval 전까지 수행하지 않는다.
+- [x] 계획 review에서 P0=0, P1=0이며 사용자 계획 승인을 받았다.
+- [x] RED를 확인한 뒤 두 interface, 두 template, 두 모듈 테스트와 docs를 구현했다.
+- [x] 10개 작업의 request 전달·response identity·one-shot 호출이 양 모듈에서 통과했다.
+- [x] pre-change bytecode runtime과 post-change source fixture가 모두 통과했다.
+- [x] nullable/unknown enum, native exception/`AccessDenied`, cancellation, retry count, close ownership 테스트가 통과했다.
+- [x] Spring guard와 Ktor plugin lifecycle 회귀가 통과했다.
+- [x] 네 README와 두 interface KDoc의 지원/보류 matrix가 source와 일치한다.
+- [x] targeted/full module test, detekt, compatibility, jar/`javap`, terminology, diff-check 결과를 기록했다.
+- [x] final review의 P0=0, P1=0, P2/P3 disposition과 Korean lesson이 기록됐다.
+- [x] PR/merge는 별도 fresh approval 전까지 수행하지 않는다.
